@@ -153,6 +153,7 @@ linkxaxes!(counts, learning)
 hidexdecorations!(counts; grid = false)
 fig
 ```
+
 ![](arrival_process-14.png)
 
 The rate is identified only by the arrivals the data contain, and 120 days hold a handful.

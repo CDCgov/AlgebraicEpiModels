@@ -51,6 +51,7 @@ independent = dom(typed_product(create_model(typing, SIR()), create_model(typing
 ```julia
 to_graphviz(independent)
 ```
+
 ![](multistrain_immune_history-6.svg)
 
 ```julia
@@ -63,6 +64,7 @@ ax = Axis(fig[1, 1]; xlabel = "Time (days)", ylabel = "Infectious", title = "Ind
 plot_solution!(ax, sol, [:I_h1n1, :I_h3n2])
 fig
 ```
+
 ![](multistrain_immune_history-7.png)
 
 ## Competing strains
@@ -83,6 +85,7 @@ competing = dom(typed_product(create_model(ui_typing, SIR()), create_model(ui_ty
 ```julia
 to_graphviz(competing)
 ```
+
 ![](multistrain_immune_history-10.svg)
 
 The variant is more transmissible but starts behind.
@@ -100,6 +103,7 @@ linkxaxes!(ax_infected, ax_susceptible)
 hidexdecorations!(ax_infected; grid = false)
 fig
 ```
+
 ![](multistrain_immune_history-12.png)
 
 ## Immune history
@@ -126,6 +130,7 @@ latest = dom(typed_product(seirs, create_model(ui, ImmuneHistory([:current, :inv
 ```julia
 to_graphviz(latest)
 ```
+
 ![](multistrain_immune_history-15.svg)
 
 Read the escape off the graph: `S_U_current` (immune to the incumbent) is infected by the invader into `E_invader_from_current`, and has no transition for infection by `current`.
@@ -157,7 +162,7 @@ u0_h.S_U_current = N - 20.0
 u0_h.S_U_naive = 15.0
 u0_h.I_invader_from_naive = 5.0
 
-β = Dict(:current => 0.30, :invader => 0.45)
+β = Dict(:current => 0.3, :invader => 0.45)
 function rate(t)
     s = string(t)
     occursin("infect_current", s) && return β[:current] / N
@@ -179,6 +184,7 @@ lines!(ax, sol_h.t, sol_h[:S_U_invader]; label = "S immune to invader", linewidt
 axislegend(ax; position = :rt)
 fig
 ```
+
 ![](multistrain_immune_history-19.png)
 
 The invader wave drains `S_U_current`, and recovereds move on to `S_U_invader`: escape arises from the composition, with no seeded pulse.

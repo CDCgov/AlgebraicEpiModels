@@ -1,8 +1,4 @@
-# Observation-chain metadata for Petri nets.
-#
-# Observation models are attached to the petri net representing the epidemiological dynamics by
-# pushout, that is assembling the joint dynamics and observation metadata on shared components.
-# Here we define the shared components.
+# Observation-chain metadata read back from a Petri net augmented by `attach_observation`.
 
 """
     ObservationChainLayout(source_name, obs_names)
@@ -58,17 +54,10 @@ end
 """
     observation_layout(pn::LabelledPetriNet; prefix::Symbol = :O)
 
-Return deterministic observation-chain metadata for an augmented Petri net.
-
-The result is an [`ObservationLayout`](@ref) with fields:
-- `obs_names`: all flattened observation state names in Petri-net order
-- `chains`: ordered [`ObservationChainLayout`](@ref) values
-- `cumulative_names`: flattened terminal observation state for each chain
-
-This centralizes the observation naming/ordering contract, so downstream packages do not each
-re-implement observation-state parsing. `prefix` must match the prefix passed to
-[`attach_observation`](@ref). The function recognises the `<prefix>_<source>_<stage>` leaf that
-`attach_observation` produces; a chain named otherwise is not recognised as one.
+Return the [`ObservationLayout`](@ref) of an augmented Petri net, with chains of
+[`ObservationChainLayout`](@ref) in first-encounter order. Observation states are recognised by
+the `<prefix>_<source>_<stage>` leaf that [`attach_observation`](@ref) produces, so `prefix` must
+match the one passed there.
 """
 function observation_layout(pn; prefix::Symbol = :O)
     obs_names = Symbol[]

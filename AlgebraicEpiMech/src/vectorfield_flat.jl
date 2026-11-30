@@ -9,9 +9,7 @@ flatten_symbols((((:a, :b), :c), :d)) # returns :a_b_c_d
 ```
 """
 function flatten_symbols(name::Tuple)
-    # Recursively flatten all elements
     flattened = _flatten_recursive(name)
-    # Join all symbols with underscores
     symbol_strings = [string(sym) for sym in flattened]
     return Symbol(join(symbol_strings, "_"))
 end
@@ -20,7 +18,6 @@ function flatten_symbols(name::Symbol)
     return name
 end
 
-# Handle recursive flattening of tuples
 function _flatten_recursive(name::Tuple)
     isempty(name) && throw(ArgumentError("cannot flatten an empty tuple"))
     flattened = Symbol[]
@@ -30,7 +27,6 @@ function _flatten_recursive(name::Tuple)
     return flattened
 end
 
-# Handle single symbol case
 _flatten_recursive(name::Symbol) = Symbol[name]
 
 function _require_unique_flattened_names(names::Vector{Symbol}, part::AbstractString)
@@ -50,32 +46,12 @@ function _require_unique_flattened_names(names::Vector{Symbol}, part::AbstractSt
 end
 
 """
-Generate an ODE vectorfield function from a Petri net using mass action kinetics as per
-`AlgebraicPetri.vectorfield`. The only difference is that species and transition names
-are flattened using `flatten_symbols`, converting nested tuples into single symbols
-joined by underscores.
+Mass-action ODE vectorfield of `pn`, as `AlgebraicPetri.vectorfield` but with species and
+transition names flattened by [`flatten_symbols`](@ref).
 
-# Arguments
-- `pn::AbstractPetriNet`: A Petri net representing the reaction network
-
-# Returns
-A function `(du, u, p, t) -> du` where:
-- `du`: Array/Dict to store computed derivatives
-- `u`: Current state (species concentrations), indexed by flattened species names
-- `p`: Parameters (rate constants), indexed by flattened transition names
-- `t`: Current time
-
-This function complies with SciML conventions for in-place ODE vectorfields.
-
-# Performance
-
-Everything that can be resolved from the net alone — flattened names, the mass-action input
-lists, the nonzero stoichiometry — is resolved once at build time, and the right-hand side is a
-sparse loop over arcs rather than a dense loop over `transitions × species`. Name lookup into the
-arguments is also done once per concrete argument type: `u`, `du` and `p` may be anything whose
-`propertynames` lists the flattened names in the same order as its integer indexing (`LVector`,
-`NamedTuple`, ...), and that position map is cached on first sight of the type; an `AbstractDict`
-is looked up by name on every call.
+Returns an in-place SciML right-hand side `(du, u, p, t) -> du`, with `u`, `du` indexed by
+flattened species names and `p` by flattened transition names. Each may be an `AbstractDict` or
+anything whose `propertynames` list the names in integer-index order (`LVector`, `NamedTuple`, ...).
 """
 function vectorfield_flat(pn::AbstractPetriNet)
     S = ns(pn)
@@ -86,12 +62,9 @@ function vectorfield_flat(pn::AbstractPetriNet)
     _require_unique_flattened_names(transition_syms, "transition")
 
     tm = TransitionMatrices(pn)
-    # Mass-action inputs as `(species, multiplicity)`, ascending species: the factor is `u_j^k`
-    # applied in species order — the reference's `prod(u_j^input[i, j] for j)` minus its exact
-    # `u^0 = 1` factors — so the products agree bit for bit for any multiplicity.
+    # `(species, multiplicity)` in ascending species, so products match the dense form bit for bit
     inputs = [Tuple{Int, Int}[] for _ in 1:T]
-    # Net stoichiometry `output - input`, nonzero entries only, ascending species (a zero entry
-    # contributes an exact `+0.0` in the dense form).
+    # Net stoichiometry `output - input`, nonzero entries only
     stoichiometry = [Tuple{Int, Int}[] for _ in 1:T]
     for i in 1:T, j in 1:S
         k = tm.input[i, j]
@@ -100,7 +73,6 @@ function vectorfield_flat(pn::AbstractPetriNet)
         c == 0 || push!(stoichiometry[i], (j, c))
     end
 
-    # Caching objects for inplace calculations
     u_positions = _NamePositions()
     du_positions = _NamePositions()
     p_positions = _NamePositions()
@@ -118,7 +90,6 @@ function vectorfield_flat(pn::AbstractPetriNet)
                 factor *= u_m[j]^k
             end
             rate = convert(Ty, AlgebraicPetri.valueat(p_m[i], u, t) * factor)
-            # only non-zero stoichoimetry looped over
             for (j, c) in stoichiometry[i]
                 acc[j] += rate * c
             end
@@ -128,10 +99,8 @@ function vectorfield_flat(pn::AbstractPetriNet)
     end
 end
 
-# Cache for position of each flattened name inside an argument, resolved once per concrete argument type.
-# Single-entry and lock-free: the right-hand side is called from threaded ensemble propagation, so
-# readers take an acquire load and a miss publishes an immutable `(type, positions)` pair with a
-# release store — two threads racing on the same miss compute identical content.
+# Positions of the flattened names in an argument, cached for its last concrete type. Lock-free for
+# threaded ensembles: racing misses publish identical immutable entries.
 mutable struct _NamePositions
     @atomic entry::Union{Nothing, Tuple{DataType, Vector{Int}}}
 end
@@ -160,7 +129,6 @@ function _positions(cache::_NamePositions, syms::Vector{Symbol}, x)
 end
 
 # An argument read in net order without copying it: `v[k]` is the value of the k-th net name.
-# Materializing the gather would cost one allocation of `length(syms)` per right-hand-side call
 struct _ByName{X}
     x::X
     positions::Vector{Int}
@@ -180,10 +148,8 @@ Base.setindex!(v::_ByKey, val, k::Int) = (v.x[v.syms[k]] = val)
 Base.eltype(::Type{_ByKey{X}}) where {X} = valtype(X)
 Base.length(v::_ByKey) = length(v.syms)
 
-# Fast path: integer indexing through the cached positions (LVector, NamedTuple, ...).
 _values_by_name(cache::_NamePositions, syms::Vector{Symbol}, x) =
     _ByName(x, _positions(cache, syms, x))
-# By-name path for dictionaries, which index only by key.
 _values_by_name(::_NamePositions, syms::Vector{Symbol}, x::AbstractDict) = [x[s] for s in syms]
 
 # Writable slots of `du` in net order, for the accumulation.
@@ -191,8 +157,7 @@ _slots_by_name(cache::_NamePositions, syms::Vector{Symbol}, du) =
     _ByName(du, _positions(cache, syms, du))
 _slots_by_name(::_NamePositions, syms::Vector{Symbol}, du::AbstractDict) = _ByKey(du, syms)
 
-# The accumulator is a cleared `du` when its element type already is the dense form's
-# accumulation type, and a zeroed temporary of that type otherwise (both cases resolved by dispatch).
+# Accumulate into `du` itself when its eltype is the accumulation type, else into a zeroed temporary.
 function _zeroed_accumulator(::Type{A}, ::Type{A}, du_m, S) where {A}
     @inbounds for k in 1:S
         du_m[k] = zero(A)

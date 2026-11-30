@@ -1,22 +1,12 @@
-# Type system for multistrain epidemiological models
-
 """
-Abstract base type for multistrain epidemiological models.
-
-Multistrain models define how multiple pathogen strains interact through
-different assumptions about cross-immunity. These compose with compartmental
-models via typed_product to create strain-structured disease dynamics.
+Abstract base type for multistrain models: how strains interact through cross-immunity. They
+compose with compartmental models via `typed_product` into strain-structured dynamics.
 """
 abstract type MultiStrainModel <: EpiMechModel end
 
 """
-No cross-immunity multistrain model.
-
-In the no cross-immunity model:
-- Each strain operates independently with no interaction
-- Strains act as independent strata (similar to age groups)
-- Typing: OnePopulationTyping (all compartments have the same type)
-- Composition: Creates parallel disease dynamics per strain via typed_product
+Multistrain model with no cross-immunity: strains are independent strata (like age groups), typed
+with `OnePopulationTyping`, giving parallel dynamics per strain.
 
 # Fields
 - `number_of_strains::Int`: Number of independent strains in the model
@@ -61,13 +51,8 @@ struct NoCrossImmunity <: MultiStrainModel
 end
 
 """
-Complete cross-immunity multistrain model.
-
-In the complete cross-immunity model:
-- All strains share a common susceptible pool
-- Infection by any strain confers immunity to all strains
-- Typing: UninfectedInfectedTyping (typed S vs I/R compartments)
-- Composition: Strains compete for susceptibles via shared S depletion
+Multistrain model with complete cross-immunity: strains share one susceptible pool and infection by
+any strain confers immunity to all, typed with `UninfectedInfectedTyping`.
 
 # Fields
 - `number_of_strains::Int`: Number of competing strains in the model

@@ -79,14 +79,7 @@ Every concrete model also takes the [`Demography`](algebraicepimech.md#Algebraic
 struct CompleteCrossImmunity <: MultiStrainModel
 ```
 
-Complete cross-immunity multistrain model.
-
-In the complete cross-immunity model:
-
-- All strains share a common susceptible pool
-- Infection by any strain confers immunity to all strains
-- Typing: UninfectedInfectedTyping (typed S vs I/R compartments)
-- Composition: Strains compete for susceptibles via shared S depletion
+Multistrain model with complete cross-immunity: strains share one susceptible pool and infection by any strain confers immunity to all, typed with `UninfectedInfectedTyping`.
 
 **Fields**
 
@@ -406,9 +399,7 @@ Latest-infection status: uninfected individuals are indexed by their **most rece
 abstract type MultiStrainModel <: EpiMechModel
 ```
 
-Abstract base type for multistrain epidemiological models.
-
-Multistrain models define how multiple pathogen strains interact through different assumptions about cross-immunity. These compose with compartmental models via typed_product to create strain-structured disease dynamics.
+Abstract base type for multistrain models: how strains interact through cross-immunity. They compose with compartmental models via `typed_product` into strain-structured dynamics.
 
 
 ---
@@ -423,14 +414,7 @@ Multistrain models define how multiple pathogen strains interact through differe
 struct NoCrossImmunity <: MultiStrainModel
 ```
 
-No cross-immunity multistrain model.
-
-In the no cross-immunity model:
-
-- Each strain operates independently with no interaction
-- Strains act as independent strata (similar to age groups)
-- Typing: OnePopulationTyping (all compartments have the same type)
-- Composition: Creates parallel disease dynamics per strain via typed_product
+Multistrain model with no cross-immunity: strains are independent strata (like age groups), typed with `OnePopulationTyping`, giving parallel dynamics per strain.
 
 **Fields**
 
@@ -1594,15 +1578,7 @@ observation_layout(pn; prefix) -> ObservationLayout
 observation_layout(pn::LabelledPetriNet; prefix::Symbol = :O)
 ```
 
-Return deterministic observation-chain metadata for an augmented Petri net.
-
-The result is an [`ObservationLayout`](algebraicepimech.md#AlgebraicEpiMech.ObservationLayout) with fields:
-
-- `obs_names`: all flattened observation state names in Petri-net order
-- `chains`: ordered [`ObservationChainLayout`](algebraicepimech.md#AlgebraicEpiMech.ObservationChainLayout) values
-- `cumulative_names`: flattened terminal observation state for each chain
-
-This centralizes the observation naming/ordering contract, so downstream packages do not each re-implement observation-state parsing. `prefix` must match the prefix passed to [`attach_observation`](algebraicepimech.md#AlgebraicEpiMech.attach_observation-Tuple{Any, ObservationTarget}). The function recognises the `<prefix>_<source>_<stage>` leaf that `attach_observation` produces; a chain named otherwise is not recognised as one.
+Return the [`ObservationLayout`](algebraicepimech.md#AlgebraicEpiMech.ObservationLayout) of an augmented Petri net, with chains of [`ObservationChainLayout`](algebraicepimech.md#AlgebraicEpiMech.ObservationChainLayout) in first-encounter order. Observation states are recognised by the `<prefix>_<source>_<stage>` leaf that [`attach_observation`](algebraicepimech.md#AlgebraicEpiMech.attach_observation-Tuple{Any, ObservationTarget}) produces, so `prefix` must match the one passed there.
 
 <a id='AlgebraicEpiMech.type_system-Tuple{EpidemiologicalTyping, Vararg{Any}}'></a>
 <a id='AlgebraicEpiMech.type_system-Tuple{EpidemiologicalTyping, Vararg{Any}}-1'></a>
@@ -1673,23 +1649,6 @@ vectorfield_flat(
 ) -> AlgebraicEpiMech.var"#vectorfield!#vectorfield_flat##8"{AlgebraicEpiMech._NamePositions, AlgebraicEpiMech._NamePositions, AlgebraicEpiMech._NamePositions, Vector{Vector{Tuple{Int64, Int64}}}, Vector{Vector{Tuple{Int64, Int64}}}, Vector{T}, Vector{T1}, Int64, Int64} where {T, T1}
 ```
 
-Generate an ODE vectorfield function from a Petri net using mass action kinetics as per `AlgebraicPetri.vectorfield`. The only difference is that species and transition names are flattened using `flatten_symbols`, converting nested tuples into single symbols joined by underscores.
+Mass-action ODE vectorfield of `pn`, as `AlgebraicPetri.vectorfield` but with species and transition names flattened by [`flatten_symbols`](algebraicepimech.md#AlgebraicEpiMech.flatten_symbols-Tuple{Tuple}).
 
-**Arguments**
-
-- `pn::AbstractPetriNet`: A Petri net representing the reaction network
-
-**Returns**
-
-A function `(du, u, p, t) -> du` where:
-
-- `du`: Array/Dict to store computed derivatives
-- `u`: Current state (species concentrations), indexed by flattened species names
-- `p`: Parameters (rate constants), indexed by flattened transition names
-- `t`: Current time
-
-This function complies with SciML conventions for in-place ODE vectorfields.
-
-**Performance**
-
-Everything that can be resolved from the net alone — flattened names, the mass-action input lists, the nonzero stoichiometry — is resolved once at build time, and the right-hand side is a sparse loop over arcs rather than a dense loop over `transitions × species`. Name lookup into the arguments is also done once per concrete argument type: `u`, `du` and `p` may be anything whose `propertynames` lists the flattened names in the same order as its integer indexing (`LVector`, `NamedTuple`, ...), and that position map is cached on first sight of the type; an `AbstractDict` is looked up by name on every call.
+Returns an in-place SciML right-hand side `(du, u, p, t) -> du`, with `u`, `du` indexed by flattened species names and `p` by flattened transition names. Each may be an `AbstractDict` or anything whose `propertynames` list the names in integer-index order (`LVector`, `NamedTuple`, ...).

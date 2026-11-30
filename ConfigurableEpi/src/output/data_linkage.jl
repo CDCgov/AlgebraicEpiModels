@@ -145,11 +145,9 @@ end
     reindex_to_grid(df, step_days; date_col = :date, start = nothing, stop = nothing,
                     value_cols = (:counts,)) -> DataFrame
 
-One row per grid date `start:Day(step_days):stop` (the first and last dates of `df` by default): the regular `step_days` grid the engines read
-([`fit_forecast!`](@ref) takes one entry per slot). A row of `df` keeps its `value_cols` at its
-slot; a grid date `df` lacks gets `missing` in every value column, the predict-only slot the filter
-advances through without correcting. A reporting gap is therefore stepped through slot by slot
-instead of being closed up into one step, which is what keeps model time on the calendar. `df`
+Return `df`'s `value_cols` on the regular grid `start:Day(step_days):stop` (by default the first
+and last dates of `df`) that [`fit_forecast!`](@ref) reads, one row per slot. A grid date `df`
+lacks gets `missing`, a predict-only slot, so reporting gaps keep model time on the calendar. `df`
 must be strictly increasing in `date_col` with every date on the grid; other columns are dropped.
 """
 function reindex_to_grid(

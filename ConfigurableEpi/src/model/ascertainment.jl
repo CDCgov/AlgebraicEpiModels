@@ -1,7 +1,6 @@
-# Ascertainment (observations per infection) as a function of model time: a declining path with
-# one learned rate, or a trend model in which log-ascertainment is a latent state. The level,
-# rate prior, floor, reference date and rate bound are signal-specific and belong to the caller's
-# submodel config and priors; this file carries no defaults for them.
+# Ascertainment (observations per infection) over model time: a declining path with one learned
+# rate, or a trend in which log-ascertainment is a latent state. Signal-specific settings have no
+# defaults here; they come from the caller's submodel config and priors.
 
 """
     AscertainmentPath(floor_fraction, t_ref_days, rate_bound = Inf)
