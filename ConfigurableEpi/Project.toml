@@ -1,7 +1,7 @@
 name = "ConfigurableEpi"
 uuid = "805b86f7-2d53-4db0-a930-efd5b25deb53"
 authors = ["Samuel Brand <usi1@cdc.gov>"]
-version = "0.2.0"
+version = "0.3.0"
 
 [workspace]
 projects = ["test"]
@@ -35,11 +35,27 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 AlgebraicEpiMech = {path = "../AlgebraicEpiMech"}
 
 [compat]
-AlgebraicEpiMech = "0.2"
+AlgebraicEpiMech = "0.3"
+AlgebraicPetri = "0.10"
 Configurations = "0.17.6"
 DBInterface = "2.7.0"
+DataFramesMeta = "0.15"
 DataInterpolations = "9.0.3"
+Dates = "1"
+Distributions = "0.25"
 DuckDB = "1.5.2"
+EnsembleKalmanProcesses = "2.7"
+ForwardDiff = "1"
+LabelledArrays = "1.19"
+LinearAlgebra = "1"
 LowLevelParticleFilters = "3.32"
+Optimization = "5"
+OptimizationOptimJL = "0.4"
 OptimizationOptimisers = "0.3.20"
+PositiveFactorizations = "0.2"
+Random = "1"
+SeeToDee = "1.11"
+StaticArrays = "1.9"
+Statistics = "1"
+TOML = "1"
 julia = "1.11"

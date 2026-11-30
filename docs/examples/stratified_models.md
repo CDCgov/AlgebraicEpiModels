@@ -62,6 +62,7 @@ It also carries reflexive transitions (`:child`, `:adult`) for the non-transmiss
 ```julia
 to_graphviz(dom(age_model))
 ```
+
 ![](stratified_models-7.svg)
 
 The product has three compartments per age group, four transmission transitions and one recovery per group.
@@ -70,6 +71,7 @@ The product has three compartments per age group, four transmission transitions 
 age_sir = typed_product(sir, age_model)
 to_graphviz(age_sir)
 ```
+
 ![](stratified_models-9.svg)
 
 Observation is attached after composition.
@@ -106,6 +108,7 @@ p = LVector(;
 sol = solve_net(age_sir_pn, u0, p, (0.0, 40.0))
 solution_figure(sol, keys(u0); title = "Age-structured SIR")
 ```
+
 ![](stratified_models-13.png)
 
 ## Setting a contact matrix programmatically
@@ -132,14 +135,19 @@ transmission = [
 progression = [Symbol("$(t)_$(g)") => rate for (t, rate) in (("E_to_I", 0.25), ("I_to_R", 0.2)) for g in groups]
 p3 = LVector(; transmission..., progression...)
 
-u03 = LVector(; (
-    Symbol("$(c)_$(g)") => (c == :S ? population[g] - 5.0 : c == :I ? 5.0 : 0.0)
-        for g in groups for c in (:S, :E, :I, :R)
-)...)
+u03 = LVector(;
+    (
+        Symbol("$(c)_$(g)") => (c == :S ? population[g] - 5.0 : c == :I ? 5.0 : 0.0)
+            for g in groups for c in (:S, :E, :I, :R)
+    )...
+)
 sol3 = solve_net(age3_seir_pn, u03, p3, (0.0, 365.0))
-solution_figure(sol3, [Symbol("I_$g") for g in groups];
-    ylabel = "Infectious", title = "Age-structured SEIR, 3 groups")
+solution_figure(
+    sol3, [Symbol("I_$g") for g in groups];
+    ylabel = "Infectious", title = "Age-structured SEIR, 3 groups"
+)
 ```
+
 ![](stratified_models-15.png)
 
 ## Stacking stratifications
@@ -186,16 +194,21 @@ p4 = LVector(;
     )...,
     (Symbol("I_to_R_$(name(a, g))") => 0.2 for (a, g) in strata)...,
 )
-u04 = LVector(; (
-    Symbol("$(c)_$(name(a, g))") => (c == :S ? pop[(a, g)] : 0.0) for (a, g) in strata for c in (:S, :I, :R)
-)...)
+u04 = LVector(;
+    (
+        Symbol("$(c)_$(name(a, g))") => (c == :S ? pop[(a, g)] : 0.0) for (a, g) in strata for c in (:S, :I, :R)
+    )...
+)
 u04.S_childxurban -= 10.0
 u04.I_childxurban = 10.0
 
 sol4 = solve_net(age_geo_sir, u04, p4, (0.0, 60.0))
-solution_figure(sol4, [Symbol("I_$(name(a, g))") for (a, g) in strata];
-    ylabel = "Infectious", title = "Age × geography SIR, seeded in urban children")
+solution_figure(
+    sol4, [Symbol("I_$(name(a, g))") for (a, g) in strata];
+    ylabel = "Infectious", title = "Age × geography SIR, seeded in urban children"
+)
 ```
+
 ![](stratified_models-21.png)
 
 Final attack rate per stratum:

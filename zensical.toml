@@ -16,6 +16,8 @@ nav = [
             { "Compartmental models" = "examples/compartmental_models.md" },
             { "Stratified models" = "examples/stratified_models.md" },
             { "Multistrain and immune history" = "examples/multistrain_immune_history.md" },
+            { "Demography and movement" = "examples/demography_and_movement.md" },
+            { "The factored vector field" = "examples/factored_vector_field.md" },
         ] },
         { "Inference" = [
             { "Inference engines" = "examples/inference_engines.md" },

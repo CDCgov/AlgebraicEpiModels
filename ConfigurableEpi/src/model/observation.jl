@@ -334,10 +334,18 @@ end
 
 """
     observation_logpdf(noise, y, mean, latent, hyper, t)
+
+Exact log-density of observation `y` under `noise` (particle weighting).
+"""
+function observation_logpdf end
+
+"""
     sample_observation(noise, mean, latent, hyper, t, rng)
 
-Exact log-density and draw of an observation (particle weighting and simulation).
+A draw from the exact observation distribution (simulation).
 """
+function sample_observation end
+
 @inline function _check_pure_negbin(sigma)
     iszero(sigma) || throw(
         ArgumentError(

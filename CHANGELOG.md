@@ -4,10 +4,34 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.3.0 (unreleased)
+
+All three packages move to 0.3.0.
 
 ### Added
 
+- AlgebraicEpiMech: `include_reflexives` takes `true`/`false`, a transition type name such as `:waning`, or a collection of names, and `default_reflexives` lists a model's defaults.
+  The `ImmuneHistory` builder now honours the keyword.
+- AlgebraicEpiMech: stratum movement.
+  `ContactStratification(...; transitions = [:child => :adult])`, forwarded by `AgeStratification` and `GeographicStratification`, adds movement boxes, and `add_strata_transition!` adds one.
+  `compose_stratifications` multiplies movement graphs, and `include_reflexives = :strata` makes a factor passive for movement.
+- AlgebraicEpiMech: births and deaths.
+  `Demography(; births, deaths, importation)` is a field of every compartmental model and of `ContactStratification`, which forward the keywords (`SIR(births = [:S])`).
+  `add_birth!` and `add_death!` add the boxes; `include_reflexives = :death` adds passive deaths.
+- AlgebraicEpiMech: importation, a per-capita uninfected-to-infected transition with no infector, declared by `Demography(importation = true)` and kept through a stratification factor by `include_reflexives = :importation`; `add_importation!` adds one.
+- AlgebraicEpiMech: `ImmuneHistory(...; waning = true)` adds per-strain waning edges `wane_<strain>_<class>`.
+- AlgebraicEpiMech: `AtEvent((:transmission, :importation); source = :infection, group = f)` records several transitions into one set of chains, merged across strata by `group`.
+- AlgebraicEpiMech: `kinetic_structure` analyses a Petri net into sparse zero-order, first-order and factored catalysed terms by rate class, and `vectorfield_factored` evaluates it.
+- ConfigurableEpi: `build_petri_vf` runs on `vectorfield_factored` and takes `rate_class` and the other `kinetic_structure` keywords.
+- ConfigurableEpi: `build_stochastic_update(...; state_params)` passes values computed from the pre-step state to a latent's process, and `StateLayout(pn, specs; observation_prefixes)` reads several observation chains on one event.
+- ConfigurableEpi: `EpiModel` gains `initial_covariance`, `initial_particle` and `likelihood_warmup_days`, with `with_likelihood_warmup`.
+  `marginal_loglik(...; warmup)` corrects on the warm-up without scoring it.
+- ConfigurableEpi: every `fit_forecast!` returns a `ForecastResult`, whose `latents` holds the filtered latents over `update_range`; `latent_path_rows` turns them into rows.
+  `forecast_ensemble(...; observe_state)` sees every draw from the origin on.
+- ConfigurableEpi: observation kinds.
+  `WeightedStateSpec` observes a weighted sum of states, `ShareSignalSpec` a share of incidence and `LatentObservationSpec` a mean that reads no compartment; `SlotSeries` and `LinearScale` modify a mean.
+  The nowcast adjusts the expected count: `ReportingFractionModifier`, `FullReporting`, `set_reporting_fractions!`, `build_reporting_observation` and the `ReportingMode`s `CorrectedObservations` and `ThinnedObservations`.
+- ConfigurableEpi: `STATE_FLOOR`.
 - ConfigurableEpi: initialisation strategies `SlowModeInitialisation`, `PeakAtStartInitialisation` and `PeakFromHistoryInitialisation` (subtypes of `InitialisationStrategy`; `InitialisationConfig` is the `Union` for `@option` fields), checked by `validate_initialisation`.
   `initial_seed(strategy, ::SeedContext)` returns each strategy's susceptible fraction and stage fills, and `chain_stage_seed` fills any further Erlang chain from the same infection stream.
 - ConfigurableEpi: replay initialisation.
@@ -26,6 +50,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- AlgebraicEpiMech: `type_system(typing, extras...)` builds the codomain from transition kinds, and a typing needs only `get_uninfected_type` and `get_infected_type`.
+- AlgebraicEpiMech: `ImmuneHistory` waning reflexives are added in immune-class order, so their transition order is deterministic.
+- AlgebraicEpiMech: the transition and demography keywords are typed, so a `Dict`, strings or an untyped `[]` raise `TypeError` (use `Symbol[]`).
+- AlgebraicEpiMech: new dependency `SparseArrays`.
+- ConfigurableEpi: each engine holds a `core::EngineCore` (model, assembly, settings, prior bundle), so `engine.settings` becomes `engine.core.settings`.
+- ConfigurableEpi: `positive_cholesky!` factors in correlation coordinates, so its repair no longer overwrites small latent variances beside large compartment variances.
+  This changes UKF results where the old repair did that.
+- ConfigurableEpi: one `ObservationSpec{R <: RawMean}` with kinds `Signal`, `SignalSum`, `AllSignals`, `WeightedStates`, `SignalShare` and `LatentOnly` replaces the separate spec structs; the constructor names are kept.
+  `resolve_observation(spec, layout)` replaces `resolve_signal_indices(spec, n_signals)`, and `spec.signal_idx`/`spec.signal_indices` become `spec.raw.index`/`spec.raw.indices`.
+- ConfigurableEpi: `NegBinomialNoise.sigma_mult` is sampled in simulated draws as a mean-one log-normal perturbation, and the particle-filter log-density refuses a non-zero value.
 - ConfigurableEpi: `InferenceConfig` replaces `RunConfig`.
   It holds only the settings the package reads (`filter`, `hyper`, `step_days`, `supersample`, `n_ahead`, `n_draws`, `learn_params`, `priors`), and a run script embeds it in its own config.
   `build_inference`, `resolve_priors` and `resolve_prior_specs` take an `InferenceConfig`.
@@ -48,27 +82,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Removed
 
+- AlgebraicEpiMech: the `population_transitions` keyword of `create_model`; the built-in movement, birth and death kinds cover it, and `type_system(typing, extras...)` stays for Petri-level experiments.
+- ConfigurableEpi: `AggregatedSignalSpec`'s positional inner constructor.
 - ConfigurableEpi: `observation_gaussian_moments` and `forecast_states`, the analytic UKF forecast.
 - ConfigurableEpi: `AugmentedEnsembleKalmanFilter`; use LowLevelParticleFilters' `EnsembleKalmanFilter{true, true}`.
 - ConfigurableEpi: `RunConfig`, `RunIO`, `InputConfig`, `CountInput`, `PercentInput`, `validate_run_config` and `submodel_name`.
   Use `validate_inference_config` for the inference settings; run settings (data paths, input scale, burn-in, origin mode, schedule) belong to the run script.
 
-## v0.3.0
+## v0.2.0
 
 ### Added
 
-- Conditional Python and R formatter and linter configuration in generated `panache.toml` files
-- Mustache templating for generated GitHub pre-commit action and workflow resources
-- Conditional R cache configuration and `setup-r` workflow setup for R projects
+- ConfigurableEpi: `reindex_to_grid` builds a regular date grid with `missing` slots for absent reports.
 
 ### Changed
 
-- Added reusable templated-file handling to the CLI resource tasks
-- Preserved GitHub Actions expressions while rendering Mustache templates
-- Rename from "actions" to "tasks"
-- Move from RepoCLI to Run
-- Tasks are not "done" vs. not; tasks are now done, ready, or blocked
+- ConfigurableEpi: day-of-week estimation accepts a complete daily grid with missing counts, and rebuilds the grid from a sparse plug-in history.
 
-### Removed
+## v0.1.0
 
-- Interactive option (instead allow for patching `._choose_repo_root()`, `._choose_features()`, `._choose_tasks()`)
+### Added
+
+- AlgebraicEpiMech: compartmental, multistrain, immune-history and stratified epidemic models composed as typed Petri nets, observation chains, and a flat mass-action vector field.
+- ConfigurableEpi: state filters (UKF, particle filter, EnKF) and hyperparameter learners (optimisation, Liu-West, EKP) for fitting and forecasting those models.
+- AlgebraicEpiModels: a wrapper package that re-exports both.
+- AlgebraicEpiMech: `create_model(...; population_transitions)` extends the type system so separately created models can share it.

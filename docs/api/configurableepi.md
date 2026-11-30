@@ -897,6 +897,16 @@ build_reporting_observation(mode::ReportingMode, inner, fractions)
 
 The mean modifier for a reporting mode: `FullReporting` for [`CorrectedObservations`](configurableepi.md#ConfigurableEpi.CorrectedObservations), or a [`ReportingFractionModifier`](configurableepi.md#ConfigurableEpi.ReportingFractionModifier) for `ThinnedObservations`, which needs the fractions.
 
+<a id='ConfigurableEpi.observation_logpdf'></a>
+<a id='ConfigurableEpi.observation_logpdf-1'></a>
+**`ConfigurableEpi.observation_logpdf`** &mdash; *Function*.
+
+```julia
+observation_logpdf(noise, y, mean, latent, hyper, t)
+```
+
+Exact log-density of observation `y` under `noise` (particle weighting).
+
 <a id='ConfigurableEpi.observation_mean-NTuple{5, Any}'></a>
 <a id='ConfigurableEpi.observation_mean-NTuple{5, Any}-1'></a>
 **`ConfigurableEpi.observation_mean`** &mdash; *Method*.
@@ -918,6 +928,16 @@ resolve_observation(spec, layout) -> spec
 ```
 
 `spec` checked against `layout`: signal indices in range, an all-signals sum expanded and state names turned into slots. The measurement builders resolve every spec.
+
+<a id='ConfigurableEpi.sample_observation'></a>
+<a id='ConfigurableEpi.sample_observation-1'></a>
+**`ConfigurableEpi.sample_observation`** &mdash; *Function*.
+
+```julia
+sample_observation(noise, mean, latent, hyper, t, rng)
+```
+
+A draw from the exact observation distribution (simulation).
 
 <a id='ConfigurableEpi.set_reporting_fractions!-Tuple{ReportingFractionModifier, AbstractVector}'></a>
 <a id='ConfigurableEpi.set_reporting_fractions!-Tuple{ReportingFractionModifier, AbstractVector}-1'></a>
@@ -965,7 +985,7 @@ Reject learning a seasonality parameter the active mode never reads (an unidenti
 build_periodic_curve(knots) -> CubicSpline
 ```
 
-Unit-mean periodic cubic spline through `knots`, knot `k` at `u = (k - 0.5) / N` within the year. Periodicity comes from tiling five years and evaluating in the central one (the interpolant's own periodic extrapolation repeats with period `(N-1)/N`); the annual mean is normalised by the analytic integral.
+Unit-mean periodic cubic spline through `knots`, knot `k` at `u = (k - 0.5) / N` within the year, made periodic by tiling five years and normalised by its analytic annual integral.
 
 <a id='ConfigurableEpi.build_seasonal_forcing-Tuple{SeasonalityConfig, Any, Dates.Date}'></a>
 <a id='ConfigurableEpi.build_seasonal_forcing-Tuple{SeasonalityConfig, Any, Dates.Date}-1'></a>
@@ -1953,7 +1973,7 @@ build_pf_measurement(layout, obs_specs, stochastic; rng = Random.default_rng(), 
     -> pf_measure(x, u, p, t, noise = false)
 ```
 
-The particle filter's measurement: the observation means (floored at `1e-6`), or with `noise = true` a draw from the exact observation distribution via `sample_observation`.
+The particle filter's measurement: the observation means (floored at `1e-6`), or with `noise = true` a draw from the exact observation distribution via [`sample_observation`](configurableepi.md#ConfigurableEpi.sample_observation).
 
 <a id='ConfigurableEpi.EnKFEKPEngine'></a>
 <a id='ConfigurableEpi.EnKFEKPEngine-1'></a>
@@ -2190,7 +2210,7 @@ reindex_to_grid(df, step_days; date_col = :date, start = nothing, stop = nothing
                 value_cols = (:counts,)) -> DataFrame
 ```
 
-One row per grid date `start:Day(step_days):stop` (the first and last dates of `df` by default): the regular `step_days` grid the engines read ([`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) takes one entry per slot). A row of `df` keeps its `value_cols` at its slot; a grid date `df` lacks gets `missing` in every value column, the predict-only slot the filter advances through without correcting. A reporting gap is therefore stepped through slot by slot instead of being closed up into one step, which is what keeps model time on the calendar. `df` must be strictly increasing in `date_col` with every date on the grid; other columns are dropped.
+Return `df`'s `value_cols` on the regular grid `start:Day(step_days):stop` (by default the first and last dates of `df`) that [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) reads, one row per slot. A grid date `df` lacks gets `missing`, a predict-only slot, so reporting gaps keep model time on the calendar. `df` must be strictly increasing in `date_col` with every date on the grid; other columns are dropped.
 
 <a id='ConfigurableEpi.require_complete_grid-Union{Tuple{N}, Tuple{DataFrames.DataFrame, DataLink{N}}} where N'></a>
 <a id='ConfigurableEpi.require_complete_grid-Union{Tuple{N}, Tuple{DataFrames.DataFrame, DataLink{N}}} where N-1'></a>

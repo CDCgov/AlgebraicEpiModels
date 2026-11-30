@@ -132,6 +132,7 @@ linkxaxes!(counts, filtered, smoothed)
 foreach(ax -> hidexdecorations!(ax; grid = false), (counts, filtered))
 fig
 ```
+
 ![](low_level_filtering-15.png)
 
 ## Bootstrap particle filter
@@ -198,4 +199,5 @@ linkxaxes!(rt_panel, ess_panel)
 hidexdecorations!(rt_panel; grid = false)
 fig
 ```
+
 ![](low_level_filtering-19.png)

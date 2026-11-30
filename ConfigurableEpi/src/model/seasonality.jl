@@ -1,6 +1,5 @@
-# Transmission seasonality: a multiplier `forcing(hyper, t)` on the force of infection, with `t`
-# in days since the window start. Each mode is its own concrete callable, so a submodel should pass
-# the forcing through a `where {F}` function barrier before capturing it in the vector field.
+# Transmission seasonality: a multiplier `forcing(hyper, t)` on the force of infection, `t` in days
+# since the window start.
 
 abstract type SeasonalForcing end
 
@@ -40,10 +39,8 @@ end
 """
     build_periodic_curve(knots) -> CubicSpline
 
-Unit-mean periodic cubic spline through `knots`, knot `k` at `u = (k - 0.5) / N` within the year.
-Periodicity comes from tiling five years and evaluating in the central one (the interpolant's own
-periodic extrapolation repeats with period `(N-1)/N`); the annual mean is normalised by the
-analytic integral.
+Unit-mean periodic cubic spline through `knots`, knot `k` at `u = (k - 0.5) / N` within the year,
+made periodic by tiling five years and normalised by its analytic annual integral.
 """
 function build_periodic_curve(knots::AbstractVector{Float64})
     n = length(knots)

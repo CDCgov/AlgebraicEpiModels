@@ -72,6 +72,7 @@ result.quantiles     # [horizon, quantile] at DEFAULT_QS
 result.samples       # [horizon, draw], the predictive draws behind the quantiles
 result.fitted_means  # fitted observation means over the series
 result.summary       # (parameter, statistic, value) estimates and diagnostics
+result.latents       # filtered latent (mean, sd) per slot; latent_path_rows makes them rows
 ```
 
 - **Rates.** `build_petri_vf(pn, rates; defaults)` gives the vector field.
@@ -80,8 +81,11 @@ result.summary       # (parameter, statistic, value) estimates and diagnostics
   `StateLayout` places compartments, observation accumulators and latents in one state vector, and `build_stochastic_update` builds their noise update.
 - **Observation.** `SignalObservationSpec` reads a signal's accumulator, scales it by `mean_modifier` and adds noise (`NegBinomialNoise`, `PoissonNoise` and others).
   Ascertainment trends, day-of-week effects and seasonal forcing plug in here.
+  `WeightedStateSpec` reads a weighted sum of states, `ShareSignalSpec` a share of incidence and `LatentObservationSpec` a latent alone; `SlotSeries` and `LinearScale` modify a mean.
+  A nowcast scales the expected count by a `ReportingFractionModifier` rather than adjusting the data.
   With several observations each slot is a vector, and a `missing` component (a signal absent that slot) is skipped by every filter.
 - **Hyperparameters.** `hyperparams` holds every fixed value and the starting value of each learned one; `priors` names the learned subset.
+  `likelihood_warmup_days` leaves the first days out of the marginal log-likelihood, so the transient from an approximate start does not inform them.
   The priors are independent unless `joint_prior` couples some of them: `RtNBVariancePrior` puts a joint prior on the Rt scale and the negative-binomial dispersion through the relative variance they add and the share of it from transmission.
   `prior_moments` and `sample_prior` give a coupled prior's moments and draws; the particle filter starts its learned slots from the prior and its Liu-West kernel uses those moments, and EKP refuses a coupled prior.
 
