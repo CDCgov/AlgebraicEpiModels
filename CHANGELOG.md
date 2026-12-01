@@ -26,8 +26,8 @@ AlgebraicEpiMech has no changes.
 
 ### Changed
 
-- ConfigurableEpi: a `PFLiuWestEngine` owns its resampling stream (`resampling_rng`) and lends it to LowLevelParticleFilters for each predict, so a `deepcopy` of the engine is an isolated fork.
-  Resampling no longer draws from the task-local stream, so seeded PF + Liu-West results differ from 0.3.0 and no longer depend on that stream.
+- ConfigurableEpi: a `PFLiuWestEngine` owns its resampling stream (`resampling_rng`) and lends it to LowLevelParticleFilters for each predict. With an explicit independent `rng`, such as `Xoshiro(seed)`, a `deepcopy` of the engine is an isolated fork; engines built with the default `rng` still share the task-local stream for other draws.
+  Seeded PF + Liu-West results differ from 0.3.0 because resampling now uses the engine's own stream.
 - The wrapper's `[sources]` are pinned to the release tag, and the getting-started page says how a project outside this repository pins both packages.
   A CI job resolves and loads such a project at the commit under test.
 - ConfigurableEpi: a committed engine state, written by this version, is read and restored by the tests, so a LowLevelParticleFilters release that changes its particle-filter state shows up as a failure.
