@@ -25,7 +25,7 @@ end
     @test validate_inference_config(cfg) === cfg
     @test option_alias(cfg.filter) == "ukf" && option_alias(cfg.hyper) == "optimise"
     @test StateFilterConfig == Union{UKF, PF, EnKF} && all(T -> T <: StateFilter, (UKF, PF, EnKF))
-    @test HyperMethodConfig == Union{Optimise, LiuWest, EKP} && all(T -> T <: HyperMethod, (Optimise, LiuWest, EKP))
+    @test HyperMethodConfig == Union{Optimise, LiuWest, EKP, SplitMixture} && all(T -> T <: HyperMethod, (Optimise, LiuWest, EKP, SplitMixture))
 
     pf = config_with(
         "filter" => Dict("pf" => Dict("n_particles" => 500, "threads" => false)),

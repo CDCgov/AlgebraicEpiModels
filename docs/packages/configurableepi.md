@@ -16,13 +16,14 @@ In principle, other petri net or vectorfield functions could be used as an entry
 
 ## Engines
 
-Three engines are currently supported:
+Four engines are currently supported, one of them experimental:
 
-  | Filter             | Hyperparameters | Engine                                                                                                  |
-  | ------------------ | --------------- | ------------------------------------------------------------------------------------------------------- |
-  | `UKF()`            | `Optimise()`    | Unscented Kalman filter; hyperparameters by maximising the differentiable marginal log-posterior.       |
-  | `PF(n_particles)`  | `LiuWest()`     | Bootstrap particle filter; hyperparameters learned online in the particle cloud by the Liu-West kernel. |
-  | `EnKF(n_ensemble)` | `EKP(...)`      | Augmented ensemble Kalman filter; hyperparameters by outer ensemble Kalman inversion.                   |
+  | Filter             | Hyperparameters     | Engine                                                                                                                        |
+  | ------------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+  | `UKF()`            | `Optimise()`        | Unscented Kalman filter; hyperparameters by maximising the differentiable marginal log-posterior.                             |
+  | `PF(n_particles)`  | `LiuWest()`         | Bootstrap particle filter; hyperparameters learned online in the particle cloud by the Liu-West kernel.                       |
+  | `EnKF(n_ensemble)` | `EKP(...)`          | Augmented ensemble Kalman filter; hyperparameters by outer ensemble Kalman inversion.                                         |
+  | `PF(n_particles)`  | `SplitMixture(...)` | Experimental. A grid of PF + Liu-West filters over one slow static, weighted by forecast score (see [below](#split-mixture)). |
 
 Other pairings are currently rejected.
 Only the particle filter handles jump drivers such as `ArrivalProcess`.
@@ -38,6 +39,34 @@ Two repairs keep every UKF draw valid without changing its distribution:
 
 Rejecting or truncating draws instead would change the distribution, and could stall a forecast at a trough where many draws fall below zero.
 The summary reports `origin_cov_min_eigenvalue`, `origin_cov_clamped_dims` and `origin_draws_floored_frac` under `ukf`.
+
+### Split mixture
+
+`SplitMixture` is experimental: its interface and results may change between releases.
+
+It treats two kinds of static parameter differently.
+A slow static is one the data inform only in rare episodes, such as a level that only shows at epidemic peaks.
+An online learner with a finite memory keeps overwriting what earlier episodes taught it about such a parameter.
+A fast static, such as an innovation scale or a dispersion, is informed a little by every observation.
+
+The slow static, named in `parameters`, gets a fixed grid of `grid_points` values spanning `grid_span` prior standard deviations either side of its prior mean, in its unconstrained coordinate.
+Each grid value is a member: a PF + Liu-West engine with the slow static fixed there, learning every other static by `liu_west`.
+Members filter every slot once and are never refiltered.
+They start from one seed, so their differences are not sampling noise.
+
+At every `score_stride`-th slot from `score_warmup`, each member forecasts `score.draws` paths over `score.horizons`.
+Once those targets are observed the origin joins a table of the mixture's marginal CRPS on the `log(y + 1)` scale.
+The weights over the grid minimise `rate × mean score + KL(w ‖ reference)`.
+The reference is either the slow static's prior or the cloud of a separate Liu-West filter over every static.
+The `plugin` learning rate matches the score's own sampling information; a `fixed` rate sets it.
+The forecast draws members by weight, and each member's cloud by particle weight.
+
+The score tilt assumes the slow static really is static, so that past forecasts say which values forecast well.
+For a parameter that drifts it pulls towards an old regime, and such a parameter belongs in the filtered state.
+
+`fit_forecast!` appends slots, as for PF + Liu-West.
+`reseed_split_mixture!(deepcopy(engine), seed)` makes a forecast fork, which filters and forecasts without scoring or refitting, for data the persistent engine should not keep, such as provisional days.
+`split_mixture_state` returns the grid, its weights and the reference.
 
 ## The model contract
 
@@ -154,7 +183,7 @@ mean = 50.0
 std = 10.0
 ```
 
-The `[filter.<name>]` and `[hyper.<name>]` tables select the engine (`ukf`, `pf`, `enkf`; `optimise`, `liu_west`, `ekp`) and set its options, and `[priors]` overrides a model's default priors by name.
+The `[filter.<name>]` and `[hyper.<name>]` tables select the engine (`ukf`, `pf`, `enkf`; `optimise`, `liu_west`, `ekp`, `split_mixture`) and set its options, and `[priors]` overrides a model's default priors by name.
 `integrator` names a SeeToDee integrator (`"Rk4"`, the default, `"Rk3"`, `"Heun"`, `"ForwardEuler"`), and `build_inference` and `EngineSettings` take the type itself.
 
 `InferenceConfig` holds only what the package reads.
@@ -187,7 +216,7 @@ src/
                           dynamics, observation, seasonality, ascertainment, day-of-week effects,
                           initialisation, contact structure, and EpiModel itself
   inference/              the shared engine machinery (build_inference / fit_forecast!) and the
-                          UKF, particle filter and ensemble engines
+                          UKF, particle filter, ensemble and split-mixture engines
   output/                 forecast rolls and quantiles, backtest tables, sample output, data linkage
 ```
 

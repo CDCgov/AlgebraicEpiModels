@@ -7,9 +7,9 @@
 A `(filter, hyper)` pairing with all of its mutable state: the filter (cloud or ensemble and its
 random streams) and the hyperparameter state (learned values, warm-start ensembles, the window
 checkpoint). Passing it to [`fit_forecast!`](@ref) again continues inference. A `deepcopy` of a UKF
-or EnKF engine is an isolated fork. A particle-filter fork copies the cloud and its own streams,
-but LowLevelParticleFilters resamples from the task-local RNG, as does an engine built with the
-default `rng`, and the copies share it.
+or EnKF engine is an isolated fork, and so is a particle-filter engine, which owns its resampling
+stream, unless it was built with the default `rng`: that is the task-local stream, and the copies
+share it.
 """
 abstract type InferenceEngine end
 
@@ -76,21 +76,27 @@ EngineCore(model::EpiModel, settings::EngineSettings, obs_jitter::Real) =
     ForecastResult
 
 What [`fit_forecast!`](@ref) returns: `quantiles`, `fitted_means`, `summary`, `samples` and
-`latents`.
+`latents`; from a [`SplitMixtureEngine`](@ref) also `ess_fraction` (per slot, `NaN` where nothing
+was observed) and `forecast_members` (the member each forecast draw came from), `nothing` otherwise.
 """
-struct ForecastResult{Q, F, S, L}
+struct ForecastResult{Q, F, S, L, E, M}
     quantiles::Q
     fitted_means::F
     summary::DataFrame
     samples::S
     latents::L
+    ess_fraction::E
+    forecast_members::M
 end
 
 # The engines carry an observation axis on every per-observation array (`fitted_means[k, o]`,
 # `quantiles[h, o, q]`, `samples[h, j, o]`); a one-observation model drops it here.
-ForecastResult(; quantiles = nothing, fitted_means, summary, samples = nothing, latents) = ForecastResult(
+ForecastResult(;
+    quantiles = nothing, fitted_means, summary, samples = nothing, latents, ess_fraction = nothing,
+    forecast_members = nothing,
+) = ForecastResult(
     _drop_observation_axis(quantiles, 2), _drop_observation_axis(fitted_means, 2), summary,
-    _drop_observation_axis(samples, 3), latents,
+    _drop_observation_axis(samples, 3), latents, ess_fraction, forecast_members,
 )
 
 _drop_observation_axis(::Nothing, _) = nothing
@@ -380,7 +386,8 @@ _require_full_range(update_range, T, what) = update_range == 1:T || throw(
     build_inference(cfg::InferenceConfig, model::EpiModel; rng = Random.default_rng())
 
 Build the inference engine for a `(filter, hyper)` pairing: [`UKF`](@ref) + [`Optimise`](@ref),
-[`PF`](@ref) + [`LiuWest`](@ref) or [`EnKF`](@ref) + [`EKP`](@ref). Drive it with
+[`PF`](@ref) + [`LiuWest`](@ref), [`EnKF`](@ref) + [`EKP`](@ref) or [`PF`](@ref) +
+[`SplitMixture`](@ref) (experimental). Drive it with
 [`fit_forecast!`](@ref). The [`InferenceConfig`](@ref) form takes the pairing, `dt = step_days`,
 `supersample`, `integrator`, `n_ahead` and `n_draws` from the config.
 """
