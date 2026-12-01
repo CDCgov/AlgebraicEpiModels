@@ -114,6 +114,7 @@ struct PFLiuWestEngine{C <: EngineCore, F, L <: LearnedHyperparams, U, R} <: Inf
     learned::L
     update!::U
     rng::R
+    resampling_rng::Random.Xoshiro
 end
 
 function build_inference(
@@ -153,7 +154,25 @@ function build_inference(
         p = base, ny = assembly.n_obs, nu = 0, rng, Ts = settings.dt, threads = filter.threads,
     )
     reset!(pf)
-    return PFLiuWestEngine(core, filter, hyper, pf, learned, update!, rng)
+    # LowLevelParticleFilters resamples from the task-local stream; the engine owns one instead,
+    # drawn without consuming `rng`.
+    resampling_rng = Random.Xoshiro(rand(copy(rng), UInt64))
+    return PFLiuWestEngine(core, filter, hyper, pf, learned, update!, rng, resampling_rng)
+end
+
+# Predict with the engine's resampling stream lent to the task, then hand the task its own back,
+# so a fork's resampling is invisible to its parent and to anything else on the task.
+function _predict_lw!(e::PFLiuWestEngine, t)
+    task_rng = Random.default_rng()
+    before = copy(task_rng)
+    copy!(task_rng, e.resampling_rng)
+    try
+        predict!(e.filter, _NO_INPUT, e.core.model.hyperparams, t)
+    finally
+        copy!(e.resampling_rng, task_rng)
+        copy!(task_rng, before)
+    end
+    return e
 end
 
 # The learned slots start around their starting values with independent priors, and are drawn
@@ -211,7 +230,7 @@ function fit_forecast!(
             final_particles, final_weights = deepcopy(cloud), copy(weights)
         end
         observed && e.update!(state(pf).xprev, weights)
-        predict!(pf, _NO_INPUT, base, t)
+        _predict_lw!(e, t)
         (progress == 1 || progress == n_updates || progress % progress_interval == 0) &&
             @info "PF: assimilation progress" forecast_number completed = progress total = n_updates observation_index = k
     end

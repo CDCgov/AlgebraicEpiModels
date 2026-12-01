@@ -32,7 +32,8 @@ Pages = ["model/priors.jl", "model/rt_nb_prior.jl", "model/layout.jl", "model/pr
 Modules = [ConfigurableEpi]
 Private = false
 Pages = ["inference/engine.jl", "inference/ukf.jl", "inference/particle_filter.jl",
-         "inference/ensemble.jl", "inference/learned_hyperparams.jl", "inference/optimise.jl"]
+         "inference/ensemble.jl", "inference/split_mixture.jl",
+         "inference/learned_hyperparams.jl", "inference/optimise.jl"]
 ```
 
 ## Output

@@ -96,6 +96,30 @@ _rebuild(model::EpiModel; replaced...) = EpiModel((get(replaced, f, getfield(mod
 with_likelihood_warmup(model::EpiModel, days::Real) = _rebuild(model; likelihood_warmup_days = _warmup_days(days))
 
 """
+    with_fixed_hyperparams(model::EpiModel, fixed::NamedTuple) -> EpiModel
+
+`model` with the learned parameters named in `fixed` held at those values: they leave the learned
+set and its per-parameter options, and their values replace the starting ones. At least one
+learned parameter must remain, and a parameter the joint prior couples cannot be fixed.
+"""
+function with_fixed_hyperparams(model::EpiModel, fixed::NamedTuple)
+    unknown = [name for name in keys(fixed) if !haskey(model.priors, name)]
+    isempty(unknown) || throw(
+        ArgumentError("cannot fix $unknown: not learned parameters of this model (learned: $(collect(keys(model.priors))))")
+    )
+    coupled = intersect(keys(fixed), joint_prior_parameters(model.joint_prior))
+    isempty(coupled) || throw(ArgumentError("cannot fix $coupled: the joint prior couples them"))
+    without(nt::NamedTuple) = (kept = Tuple(n for n in keys(nt) if !haskey(fixed, n)); NamedTuple{kept}(Tuple(nt[n] for n in kept)))
+    priors = without(model.priors)
+    isempty(priors) && throw(ArgumentError("fixing $(collect(keys(fixed))) leaves no learned parameter"))
+    return _rebuild(
+        model; hyperparams = merge(model.hyperparams, map(Float64, fixed)), priors,
+        initial_learned_variance = without(model.initial_learned_variance),
+        forgetting_memory_days = without(model.forgetting_memory_days),
+    )
+end
+
+"""
     initial_state(model::EpiModel, hyperparams = model.hyperparams) -> Vector
 
 The model-state vector at `t = 0` under `hyperparams`.

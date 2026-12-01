@@ -7,13 +7,14 @@ Configurable compartmental forecasting on AlgebraicEpiMech Petri nets. Three lay
   [`InferenceConfig`](@ref), priors, latent processes, the state layout,
   vector fields, the observation model, seasonality, ascertainment, weekday effects,
   initialisation — grouped into an [`EpiModel`](@ref).
-- `inference/`: the three engines built by [`build_inference`](@ref) and driven by
-  [`fit_forecast!`](@ref): UKF + Optimise, PF + Liu-West, EnKF + EKP.
+- `inference/`: the engines built by [`build_inference`](@ref) and driven by
+  [`fit_forecast!`](@ref): UKF + Optimise, PF + Liu-West, EnKF + EKP, and the experimental
+  PF + split mixture.
 - `output/`: forecast rolls, quantiles, backtest tables, routine sample output and data linkage.
 """
 module ConfigurableEpi
 
-using LinearAlgebra: BLAS, Diagonal, I, SymTridiagonal, diag, cholesky, dot, eigen, Symmetric
+using LinearAlgebra: BLAS, Diagonal, I, SymTridiagonal, diag, cholesky, dot, eigen, mul!, Symmetric
 using Dates, Random
 import TOML
 import Configurations
@@ -53,7 +54,8 @@ export Durations, SeasonalityConfig, DayOfWeekConfig, NoDayOfWeekConfig, PluginD
     InitialisationStrategy, InitialisationConfig, SlowModeInitialisation, PeakAtStartInitialisation,
     PeakFromHistoryInitialisation, validate_initialisation, normalise_config_dict
 export StateFilter, StateFilterConfig, UKF, PF, EnKF, HyperMethod, HyperMethodConfig, Optimise, LiuWest, EKP,
-    DEFAULT_JITTER_FLOOR_FRACTION
+    DEFAULT_JITTER_FLOOR_FRACTION, SplitMixture, MarginalCRPS, SplitRate, SpreadMatchedRate, FixedRate,
+    SplitReference, LiuWestReference, PriorReference
 export InferenceConfig, integrator_type, validate_inference_config, resolve_priors, resolve_prior_specs
 
 # Model
@@ -99,13 +101,13 @@ export log_growth_rate, signal_incidence, splice_incidence, closing_incidence, h
 export load_radiation_matrix, contact_matrix, AgeBand, validate_age_bands, AgeMixing, contact_spectral_radius,
     load_age_mixing, load_setting_contacts
 export SchoolCalendar, load_school_calendar, AnchoredCalendar, assert_calendar_covers
-export COMPARTMENTAL_MODELS, EpiModel, initial_state, learned_names, with_likelihood_warmup
+export COMPARTMENTAL_MODELS, EpiModel, initial_state, learned_names, with_likelihood_warmup, with_fixed_hyperparams
 
 # Inference
 export LearnedHyperparams, build_learned_hyperparams, build_hyperparam_updater, n_learned, hyper_range
 export DEFAULT_OPTIMISER_STAGES, optimiser_stages, optimize_hyperparams, positive_cholesky!, marginal_loglik
 export InferenceEngine, EngineSettings, ForecastResult, UKFOptimiseEngine, PFLiuWestEngine, EnKFEKPEngine,
-    build_inference, fit_forecast!, build_pf_dynamics, build_pf_measurement,
+    SplitMixtureEngine, reseed_split_mixture!, split_mixture_state, build_inference, fit_forecast!, build_pf_dynamics, build_pf_measurement,
     DEFAULT_LATENT_VARIANCE, DEFAULT_MODEL_RELATIVE_SD
 
 # Output
@@ -141,6 +143,8 @@ include("inference/engine.jl")
 include("inference/ukf.jl")
 include("inference/particle_filter.jl")
 include("inference/ensemble.jl")
+include("inference/mixture_scoring.jl")
+include("inference/split_mixture.jl")
 
 include("output/forecast.jl")
 include("output/samples.jl")

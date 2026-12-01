@@ -316,8 +316,97 @@ from the previous ensemble. `threads` parallelises candidate replays (not togeth
     threads::Bool = false
 end
 
+"""
+    MarginalCRPS(; horizons = [7, 14, 21, 28], draws = 32, pairings = 4, signal = 1)
+                                                # [hyper.split_mixture.score]
+
+The forecast score of a [`SplitMixture`](@ref): the mean over `horizons` (steps after a score
+origin) of each horizon's CRPS for observation `signal` on the `log(y + 1)` scale, from `draws`
+forecast paths per member and origin. The spread term pairs draw `k` with draw `k + s` for
+`s = 1:pairings`.
+"""
+@option "crps" struct MarginalCRPS
+    horizons::Vector{Int} = [7, 14, 21, 28]
+    draws::Int = 32
+    pairings::Int = 4
+    signal::Int = 1
+end
+
+"""
+    SpreadMatchedRate(; multiplier = 1.0)       # [hyper.split_mixture.learning_rate.plugin]
+    FixedRate(; rate)                           # [hyper.split_mixture.learning_rate.fixed]
+
+The learning rate of a [`SplitMixture`](@ref), the multiplier on the mean score in the weight
+objective (zero returns the reference). `plugin` matches the rate to the score's own sampling
+information, times `multiplier`; `fixed` sets it.
+"""
+@option "plugin" struct SpreadMatchedRate
+    multiplier::Float64 = 1.0
+end
+
+@option "fixed" struct FixedRate
+    rate::Float64
+end
+
+"The learning rates a [`SplitMixture`](@ref) accepts."
+const SplitRate = Union{SpreadMatchedRate, FixedRate}
+
+"""
+    LiuWestReference(; n_particles = 3000, liu_west = LiuWest(), threads = false, inflation = 1.0,
+                     prior_share = 1e-6)        # [hyper.split_mixture.reference.liu_west]
+    PriorReference()                            # [hyper.split_mixture.reference.prior]
+
+What a [`SplitMixture`](@ref)'s weights are shrunk towards. `liu_west` runs one particle filter of
+`n_particles` learning every static by `liu_west`, and uses its cloud on the slow static: a kernel
+density on the grid, stretched about its mean by `inflation`, with `prior_share` of the prior mixed
+in. `prior` is the slow static's prior.
+"""
+@option "liu_west" struct LiuWestReference
+    n_particles::Int = 3000
+    liu_west::LiuWest = LiuWest()
+    threads::Bool = false
+    inflation::Float64 = 1.0
+    prior_share::Float64 = 1.0e-6
+end
+
+@option "prior" struct PriorReference end
+
+"The references a [`SplitMixture`](@ref) accepts."
+const SplitReference = Union{LiuWestReference, PriorReference}
+
+"""
+    SplitMixture(; parameters, grid_points = 41, grid_span = 2.5, liu_west = LiuWest(),
+                 score_stride = 7, score_warmup = 28, threads = false, score = MarginalCRPS(),
+                 learning_rate = SpreadMatchedRate(), reference = LiuWestReference())
+                                                # [hyper.split_mixture]
+
+Experimental. A grid over one slow static, each grid value a particle filter learning the other
+statics by Liu-West, weighted by the mixture's forecast score; see the ConfigurableEpi docs page.
+
+- `parameters`: the slow static, one name.
+- `grid_points`, `grid_span`: grid size and half-width in prior standard deviations, in the
+  unconstrained coordinate.
+- `liu_west`: every member's learner for the other statics.
+- `score_stride`, `score_warmup`: a score origin every `score_stride` slots from `score_warmup`.
+- `threads`: members in parallel (not together with `filter.pf.threads`).
+- `score`, `learning_rate`, `reference`: see [`MarginalCRPS`](@ref), [`SplitRate`](@ref) and
+  [`SplitReference`](@ref).
+"""
+@option "split_mixture" struct SplitMixture <: HyperMethod
+    parameters::Vector{String}
+    grid_points::Int = 41
+    grid_span::Float64 = 2.5
+    liu_west::LiuWest = LiuWest()
+    score_stride::Int = 7
+    score_warmup::Int = 28
+    threads::Bool = false
+    score::MarginalCRPS = MarginalCRPS()
+    learning_rate::SplitRate = SpreadMatchedRate()
+    reference::SplitReference = LiuWestReference()
+end
+
 "The concrete hyperparameter options, for `@option` fields."
-const HyperMethodConfig = Union{Optimise, LiuWest, EKP}
+const HyperMethodConfig = Union{Optimise, LiuWest, EKP, SplitMixture}
 
 """
     option_alias(x) -> String
@@ -393,6 +482,54 @@ function _validate(h::EKP)
     _require(h.inflation >= 0, "ekp.inflation must be non-negative, got $(h.inflation)")
     _validate_window(h.window_length)
     return h
+end
+function _validate(h::SplitMixture)
+    _require(length(h.parameters) == 1, "split_mixture.parameters must name exactly one slow static, got $(h.parameters)")
+    _require(h.grid_points >= 2, "split_mixture.grid_points must be at least 2, got $(h.grid_points)")
+    _require(isfinite(h.grid_span) && h.grid_span > 0, "split_mixture.grid_span must be finite and positive, got $(h.grid_span)")
+    _require(h.score_stride >= 1, "split_mixture.score_stride must be at least 1, got $(h.score_stride)")
+    _require(h.score_warmup >= 1, "split_mixture.score_warmup must be at least 1, got $(h.score_warmup)")
+    _validate(h.liu_west)
+    _require(
+        !haskey(h.liu_west.forgetting_memory_days, only(h.parameters)),
+        "split_mixture.liu_west.forgetting_memory_days names the slow static $(only(h.parameters)), which every member fixes",
+    )
+    _validate(h.score)
+    _validate(h.learning_rate)
+    _validate(h.reference)
+    return h
+end
+function _validate(s::MarginalCRPS)
+    name = "split_mixture.score.crps"
+    _require(
+        !isempty(s.horizons) && all(>(0), s.horizons) && allunique(s.horizons) && issorted(s.horizons),
+        "$name.horizons must be distinct increasing positive steps, got $(s.horizons)",
+    )
+    _require(s.draws >= 2, "$name.draws must be at least 2, got $(s.draws)")
+    # A shift of a whole cycle would pair a draw with itself.
+    _require(1 <= s.pairings < s.draws, "$name.pairings must be in 1:(draws - 1), got $(s.pairings) for $(s.draws) draws")
+    _require(s.signal >= 1, "$name.signal must be positive, got $(s.signal)")
+    return s
+end
+function _validate(r::SpreadMatchedRate)
+    _require(
+        isfinite(r.multiplier) && r.multiplier >= 0,
+        "split_mixture.learning_rate.plugin.multiplier must be finite and nonnegative, got $(r.multiplier)",
+    )
+    return r
+end
+function _validate(r::FixedRate)
+    _require(isfinite(r.rate) && r.rate >= 0, "split_mixture.learning_rate.fixed.rate must be finite and nonnegative, got $(r.rate)")
+    return r
+end
+_validate(r::PriorReference) = r
+function _validate(r::LiuWestReference)
+    name = "split_mixture.reference.liu_west"
+    _require(r.n_particles > 0, "$name.n_particles must be positive, got $(r.n_particles)")
+    _require(isfinite(r.inflation) && r.inflation > 0, "$name.inflation must be finite and positive, got $(r.inflation)")
+    _require(0 < r.prior_share < 1, "$name.prior_share must be in (0, 1), got $(r.prior_share)")
+    _validate(r.liu_west)
+    return r
 end
 _validate_window(::Nothing) = nothing
 _validate_window(w::Integer) = _require(w > 0, "window_length must be positive when given, got $w")
