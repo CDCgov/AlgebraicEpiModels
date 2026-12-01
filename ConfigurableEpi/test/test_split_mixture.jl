@@ -206,6 +206,63 @@ end
     end
 end
 
+@testset "the weight fit makes a non-convex score estimate convex" begin
+    table(A, B) = CE.CRPSTable(A, B, zeros(length(A)), 1)
+    # Paired draws [0, 1] and [1, 0] at outcome 0.5 estimate B = I, whose objective has a maximum
+    # at the uniform base along (1, -1). The two members are indistinguishable, so the base is right.
+    flat = CE.fit_mixture_weights(table([0.5, 0.5], [1.0 0.0; 0.0 1.0]), zeros(2); rate = 10.0)
+    @test flat.converged && flat.weights ≈ [0.5, 0.5]
+    @test flat.score ≈ 0.25   # scored on the table as given
+
+    # A noisy estimate: the fit is the global minimum of the objective on the convex table.
+    rng = Xoshiro(4)
+    positions = randn(rng, 6)
+    noise = randn(rng, 6, 6)
+    noisy = table(abs.(positions), [abs(a - b) for a in positions, b in positions] .+ 0.3 .* (noise .+ noise'))
+    tangent = nullspace(ones(1, 6))
+    @test maximum(eigvals(Symmetric(tangent' * noisy.B * tangent))) > 0.1
+    convex = CE._convex(noisy)
+    @test maximum(eigvals(Symmetric(tangent' * convex.B * tangent))) < 1.0e-12
+    @test convex.A == noisy.A && ones(6)' * convex.B ≈ ones(6)' * noisy.B
+    logbase = log.(rand(rng, 6))
+    fit = CE.fit_mixture_weights(noisy, logbase; rate = 20.0)
+    @test fit.converged
+    lb = logbase .- log(sum(exp, logbase))
+    objective(w) = 20.0 * CE._table_score(convex, w) + sum(w .* (log.(w) .- lb))
+    @test fit.objective ≈ objective(fit.weights)
+    for _ in 1:500
+        w = rand(rng, 6) .^ 4
+        w ./= sum(w)
+        @test objective(w) >= fit.objective - 1.0e-9
+    end
+
+    # A small positive mode is removed even beside a much larger negative one.
+    d = 2.0^-28
+    paired = table(fill(0.5, 4), [d 0 1 1; 0 d 1 1; 1 1 d 0; 1 1 0 d])
+    paired_convex = CE._convex(paired)
+    four = nullspace(ones(1, 4))
+    @test maximum(eigvals(Symmetric(four' * paired.B * four))) > 0
+    @test maximum(eigvals(Symmetric(four' * paired_convex.B * four))) < 1.0e-12
+    steep = CE.fit_mixture_weights(paired, zeros(4); rate = 2.0^32)
+    @test steep.converged && steep.weights ≈ fill(0.25, 4)
+    steep_objective(w) = 2.0^32 * CE._table_score(paired_convex, w) + sum(w .* log.(4 .* w))
+    @test steep.objective ≈ steep_objective(steep.weights)
+    @test steep_objective([0.45, 0.05, 0.25, 0.25]) > steep.objective
+end
+
+@testset "a fork reseeds a threaded filter's noise streams" begin
+    ys = bump_data(Xoshiro(5), 60)
+    e = build_inference(
+        PF(n_particles = 40, threads = true), small_split(), bump_model();
+        dt = 1.0, supersample = 1, n_ahead = 10, n_draws = 400, rng = Xoshiro(7),
+    )
+    fit_forecast!(e, ys, 1; emit_forecast = false)
+    pools(engine) = [copy.(m.engine.filter.dynamics.noise_rng.rngs) for m in engine.members]
+    a, b, a_again = (pools(reseed_split_mixture!(deepcopy(e), s)) for s in (1, 2, 1))
+    @test a != pools(e) && a != b && a == a_again
+    @test all(==(first(a)), a)   # one seed across the grid keeps the common random numbers
+end
+
 @testset "configuration is validated" begin
     @test option_alias(small_split()) == "split_mixture" && small_split() isa HyperMethod
     @test option_alias(LiuWestReference()) == "liu_west"

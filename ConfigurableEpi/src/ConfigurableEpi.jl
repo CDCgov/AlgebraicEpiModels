@@ -14,7 +14,7 @@ Configurable compartmental forecasting on AlgebraicEpiMech Petri nets. Three lay
 """
 module ConfigurableEpi
 
-using LinearAlgebra: BLAS, Diagonal, I, SymTridiagonal, diag, cholesky, dot, eigen, mul!, Symmetric
+using LinearAlgebra: BLAS, Diagonal, I, SymTridiagonal, diag, cholesky, dot, eigen, mul!, nullspace, Symmetric
 using Dates, Random
 import TOML
 import Configurations

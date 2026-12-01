@@ -453,8 +453,9 @@ end
     reseed_split_mixture!(engine, seed) -> engine
 
 Experimental. Turn an already copied [`SplitMixtureEngine`](@ref) into a forecast fork: reseed
-every member's streams with one value (keeping the common random numbers) and the forecast
-stream, and stop it scoring or refitting. Typically `reseed_split_mixture!(deepcopy(engine), seed)`.
+every member's streams with one value (keeping the common random numbers), including a threaded
+filter's per-thread noise streams, and the forecast stream, and stop it scoring or refitting.
+Typically `reseed_split_mixture!(deepcopy(engine), seed)`.
 """
 function reseed_split_mixture!(e::SplitMixtureEngine, seed::Integer)
     rng = Random.Xoshiro(seed)
@@ -464,6 +465,8 @@ function reseed_split_mixture!(e::SplitMixtureEngine, seed::Integer)
         Random.seed!(m.engine.resampling_rng, resampling_seed)
     end
     Random.seed!(e.rng_forecast, rand(rng, UInt64))
+    pool_seed = rand(rng, UInt64)
+    foreach(m -> _reseed_pool!(m.engine.filter.dynamics.noise_rng, pool_seed), e.members)
     e.fork = true
     return e
 end

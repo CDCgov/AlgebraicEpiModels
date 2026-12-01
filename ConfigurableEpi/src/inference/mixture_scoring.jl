@@ -26,6 +26,20 @@ function _table_gradient!(g, t::CRPSTable, w)
 end
 _table_hessian!(H, t::CRPSTable, _w) = (@. H = -t.B; H)
 
+# The expected CRPS of a mixture is convex in its weights, since |x - y| is conditionally negative
+# definite; a `B` estimated from paired draws need not be, and then a stationary point of the
+# weight objective can be a maximum. Drop the estimate's positive curvature along the simplex.
+function _convex(t::CRPSTable)
+    n = length(t.A)
+    n > 1 || return t
+    tangent = nullspace(ones(1, n))   # orthonormal directions that keep the weights summing to one
+    curvature = eigen(Symmetric(tangent' * t.B * tangent))
+    concave = curvature.values .> 0
+    any(concave) || return t
+    V = tangent * curvature.vectors[:, concave]
+    return CRPSTable(t.A, t.B - V * Diagonal(curvature.values[concave]) * V', t.V, t.n)
+end
+
 # Mean absolute difference over `rows` between draw `k` of `X` and draw `k + shift` of `Y`,
 # averaged over draws. A nonzero shift pairs distinct draws even when the forecasters share seeds.
 function _mean_paired_distance(X, Y, rows, shift::Integer)
@@ -108,9 +122,10 @@ const _CRPS_INFORMATION_RATIO = 3 / sqrt(π)
 The weights on the simplex minimising `rate × mean score + KL(w ‖ base)`, with
 `base ∝ exp(logbase)`; `wᵢ ∝ baseᵢ exp(-rate × ∂ᵢ mean score)` at the minimum. Newton's method in
 log-weights on that fixed point, with a damped fixed-point step when Newton does not lower the
-objective. `rate = 0` or an empty table returns the base. `score` is the fitted mixture's mean
-score and `residual` the L1 distance of the weights from their fixed-point update; a final
-residual below `sqrt(tol)` also counts as converged.
+objective. `rate = 0` or an empty table returns the base. The table's estimated `B` is first made
+convex along the simplex, as the expected score is. `score` is the fitted mixture's mean score on
+the table as given and `residual` the L1 distance of the weights from their fixed-point update; a
+final residual below `sqrt(tol)` also counts as converged.
 """
 function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Real, tol::Real = 1.0e-8, maxiter::Integer = 500)
     rate >= 0 || throw(ArgumentError("rate must be nonnegative, got $rate"))
@@ -123,6 +138,7 @@ function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Re
         return (; weights = w, objective = 0.0, score, iterations = 0, residual = 0.0, converged = true)
     end
     scale = rate / total
+    given, table = table, _convex(table)
     n = length(lb)
     lw = copy(lb)
     w = exp.(lw)
@@ -188,5 +204,5 @@ function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Re
     target .-= logsumexp(target)
     residual = sum(i -> abs(w[i] - exp(target[i])), eachindex(w))
     converged = converged || residual < sqrt(tol)
-    return (; weights = w, objective, score = _table_score(table, w) / total, iterations, residual, converged)
+    return (; weights = w, objective, score = _table_score(given, w) / total, iterations, residual, converged)
 end

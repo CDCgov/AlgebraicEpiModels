@@ -15,6 +15,15 @@ end
 @inline _local_rng(pool::PerThreadRNGs) = pool.rngs[Threads.threadid()]
 @inline _local_rng(rng::Random.AbstractRNG) = rng
 
+# Reseed a threaded filter's per-thread noise streams from one value; an unthreaded filter draws
+# its noise from `filter.rng`, which the caller reseeds.
+_reseed_pool!(::Random.AbstractRNG, _seed) = nothing
+function _reseed_pool!(pool::PerThreadRNGs, seed)
+    seeder = Random.Xoshiro(seed)
+    foreach(rng -> Random.seed!(rng, rand(seeder, UInt64)), pool.rngs)
+    return nothing
+end
+
 """
     build_pf_dynamics(dynamics, layout; rng = Random.default_rng(), learned = nothing, threads = false)
         -> pf_dynamics(x, u, p, t, noise = false)
