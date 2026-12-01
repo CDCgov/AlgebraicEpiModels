@@ -16,6 +16,7 @@ module ConfigurableEpi
 
 using LinearAlgebra: BLAS, Diagonal, I, SymTridiagonal, diag, cholesky, dot, eigen, mul!, nullspace, Symmetric
 using Dates, Random
+import SHA
 import TOML
 import Configurations
 using Configurations: @option, from_dict, from_toml, from_kwargs
@@ -108,13 +109,15 @@ export COMPARTMENTAL_MODELS, EpiModel, initial_state, learned_names, with_likeli
 export LearnedHyperparams, build_learned_hyperparams, build_hyperparam_updater, n_learned, hyper_range
 export DEFAULT_OPTIMISER_STAGES, optimiser_stages, optimize_hyperparams, positive_cholesky!, marginal_loglik
 export InferenceEngine, EngineSettings, ForecastResult, UKFOptimiseEngine, PFLiuWestEngine, EnKFEKPEngine,
-    SplitMixtureEngine, reseed_split_mixture!, split_mixture_state, build_inference, fit_forecast!, build_pf_dynamics, build_pf_measurement,
+    SplitMixtureEngine, reseed_split_mixture!, split_mixture_state, engine_state, restore_engine_state!,
+    build_inference, fit_forecast!, build_pf_dynamics, build_pf_measurement,
     DEFAULT_LATENT_VARIANCE, DEFAULT_MODEL_RELATIVE_SD
 
 # Output
 export DEFAULT_QS, forecast_ensemble, forecast_quantiles, append_latent_spread!,
     append_latent_audit!, latent_path_rows, asof_series, backtest_forecast_rows
 export FORECAST_SAMPLE_COLUMNS, forecast_sample_rows, write_forecast_samples
+export write_engine_state, read_engine_state
 export ObservationSchema, n_observations, observation_names, build_observation_schema, DataLink,
     pivot_to_wide, require_complete_grid, build_observations, reindex_to_grid
 
@@ -146,9 +149,11 @@ include("inference/particle_filter.jl")
 include("inference/ensemble.jl")
 include("inference/mixture_scoring.jl")
 include("inference/split_mixture.jl")
+include("inference/engine_state.jl")
 
 include("output/forecast.jl")
 include("output/samples.jl")
+include("output/engine_state_io.jl")
 include("output/data_linkage.jl")
 
 end

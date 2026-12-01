@@ -34,6 +34,7 @@ const TEST_FILES = [
     "test_build_inference.jl",
     "test_split_mixture.jl",
     "test_split_mixture_regression.jl",
+    "test_engine_state.jl",
     "test_ukf_forecast.jl",
     "test_data_linkage.jl",
     "test_closure_boxing.jl",

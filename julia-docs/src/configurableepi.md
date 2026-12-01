@@ -32,7 +32,7 @@ Pages = ["model/priors.jl", "model/rt_nb_prior.jl", "model/layout.jl", "model/pr
 Modules = [ConfigurableEpi]
 Private = false
 Pages = ["inference/engine.jl", "inference/ukf.jl", "inference/particle_filter.jl",
-         "inference/ensemble.jl", "inference/split_mixture.jl",
+         "inference/ensemble.jl", "inference/split_mixture.jl", "inference/engine_state.jl",
          "inference/learned_hyperparams.jl", "inference/optimise.jl"]
 ```
 
@@ -41,5 +41,5 @@ Pages = ["inference/engine.jl", "inference/ukf.jl", "inference/particle_filter.j
 ```@autodocs
 Modules = [ConfigurableEpi]
 Private = false
-Pages = ["output/forecast.jl", "output/samples.jl", "output/data_linkage.jl"]
+Pages = ["output/forecast.jl", "output/samples.jl", "output/engine_state_io.jl", "output/data_linkage.jl"]
 ```
