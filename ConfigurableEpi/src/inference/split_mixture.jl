@@ -269,7 +269,7 @@ function _tabulate_split!(e::SplitMixtureEngine)
     return nothing
 end
 
-_normalised(logweights) = exp.(logweights .- _logsumexp(logweights))
+_normalised(logweights) = exp.(logweights .- logsumexp(logweights))
 
 # The reference as weights on the grid.
 _reference_weights(::PriorReference, e::SplitMixtureEngine) = _normalised(e.logprior)

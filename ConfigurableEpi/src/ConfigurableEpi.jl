@@ -27,6 +27,7 @@ using EnsembleKalmanProcesses.ParameterDistributions: ParameterDistribution, com
     transform_constrained_to_unconstrained, transform_unconstrained_to_constrained
 using Distributions: logpdf, Beta, LogNormal, MvNormal, NegativeBinomial, Normal, Poisson
 using LabelledArrays: LArray
+using LogExpFunctions: logsumexp
 using StaticArrays: SVector, SMatrix, setindex
 using LowLevelParticleFilters: AbstractKalmanFilter, AdvancedParticleFilter, EnsembleKalmanFilter, TrivialParams,
     UnscentedKalmanFilter, correct!, covariance, expweights, forward_trajectory, particles, predict!,

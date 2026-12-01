@@ -1,4 +1,5 @@
 using Test, ConfigurableEpi, Random, Statistics, LinearAlgebra
+import ScoringRules
 import ConfigurableEpi as CE
 import LowLevelParticleFilters as LLPF
 
@@ -177,6 +178,32 @@ end
     fit_forecast!(b, ys, 1; emit_forecast = false)
     @test LLPF.particles(a.filter) == LLPF.particles(b.filter)   # the task stream does not matter
     @test Random.default_rng() == before                        # and is left as it was
+end
+
+@testset "the score table agrees with ScoringRules on the pooled draws" begin
+    # The mixture's CRPS from ScoringRules, with each member's draws pooled at weight wᵢ / draws.
+    function pooled_crps(draws, w, outcome)
+        m = size(first(draws), 2)
+        rows = findall(isfinite, outcome)
+        return mean(rows) do r
+            ScoringRules.crps(reduce(vcat, [d[r, :] for d in draws]), outcome[r]; w = repeat(w ./ m; inner = m))
+        end
+    end
+    weightings = ([1 / 3, 1 / 3, 1 / 3], [0.7, 0.2, 0.1], [0.0, 0.0, 1.0])
+    for (m, member_draws, atol) in (
+            (8, (rng, centre) -> fill(centre, 4, 8), 1.0e-12),
+            # The table pairs distinct draws only, so it differs from the empirical CRPS by O(1 / draws).
+            (200, (rng, centre) -> centre .+ randn(rng, 4, 200), 0.02),
+        )
+        rng = Xoshiro(5)
+        origins = [([member_draws(rng, c) for c in (-1.0, 0.0, 2.0)], [0.3, NaN, -0.5, 1.0]) for _ in 1:2]
+        table = CE.CRPSTable(3)
+        score = MarginalCRPS(horizons = [1, 2, 3, 4], draws = m, pairings = m - 1)
+        @test all(CE._add_crps_origin!(table, score, draws, outcome) for (draws, outcome) in origins)
+        for w in weightings
+            @test CE._table_score(table, w) ≈ sum(pooled_crps(draws, w, outcome) for (draws, outcome) in origins) atol = atol
+        end
+    end
 end
 
 @testset "configuration is validated" begin

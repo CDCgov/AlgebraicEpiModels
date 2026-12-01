@@ -82,12 +82,6 @@ function _add_crps_origin!(t::CRPSTable, score::MarginalCRPS, draws::AbstractVec
     return true
 end
 
-function _logsumexp(x)
-    top = maximum(x)
-    isfinite(top) || return top
-    return top + log(sum(v -> exp(v - top), x))
-end
-
 function _kl(w, logw, logbase)
     total = 0.0
     for i in eachindex(w)
@@ -121,7 +115,7 @@ residual below `sqrt(tol)` also counts as converged.
 function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Real, tol::Real = 1.0e-8, maxiter::Integer = 500)
     rate >= 0 || throw(ArgumentError("rate must be nonnegative, got $rate"))
     all(isfinite, logbase) || throw(ArgumentError("base weights must be positive and finite"))
-    lb = logbase .- _logsumexp(logbase)
+    lb = logbase .- logsumexp(logbase)
     total = Float64(table.n)
     if rate == 0 || total <= 0
         w = exp.(lb)
@@ -137,7 +131,7 @@ function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Re
     objective_at(weights, logweights) = scale * _table_score(table, weights) + _kl(weights, logweights, lb)
     function try_step!(direction, step, current)
         @. trial_l = lw + step * direction
-        trial_l .-= _logsumexp(trial_l)
+        trial_l .-= logsumexp(trial_l)
         @. trial_w = exp(trial_l)
         trial = objective_at(trial_w, trial_l)
         (isfinite(trial) && trial <= current) || return nothing
@@ -150,7 +144,7 @@ function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Re
         iterations += 1
         _table_gradient!(g, table, w)
         @. target = lb - scale * g
-        target .-= _logsumexp(target)
+        target .-= logsumexp(target)
         residual = sum(i -> abs(w[i] - exp(target[i])), eachindex(w))
         if residual < tol
             converged = true
@@ -191,7 +185,7 @@ function fit_mixture_weights(table::CRPSTable, logbase::AbstractVector; rate::Re
     end
     _table_gradient!(g, table, w)
     @. target = lb - scale * g
-    target .-= _logsumexp(target)
+    target .-= logsumexp(target)
     residual = sum(i -> abs(w[i] - exp(target[i])), eachindex(w))
     converged = converged || residual < sqrt(tol)
     return (; weights = w, objective, score = _table_score(table, w) / total, iterations, residual, converged)
