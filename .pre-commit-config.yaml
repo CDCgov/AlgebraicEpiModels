@@ -23,4 +23,4 @@ repos:
     hooks:
       - id: detect-secrets
         args: ["--baseline", ".secrets.baseline"]
-        exclude: package.lock.json
+        exclude: ^(package.lock.json|ConfigurableEpi/test/fixtures/[^/]+/manifest\.toml)$

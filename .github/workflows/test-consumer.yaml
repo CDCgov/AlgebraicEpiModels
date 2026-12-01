@@ -1,0 +1,60 @@
+name: Pinned consumer
+
+# A project outside the repository that lists both packages by url, subdir and rev, as
+# docs/getting-started.md tells a consumer to, resolves and loads. The rev is the commit under test.
+
+on:
+  pull_request:
+    paths:
+      - AlgebraicEpiMech/Project.toml
+      - ConfigurableEpi/Project.toml
+      - AlgebraicEpiModels/Project.toml
+      - .github/workflows/test-consumer.yaml
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  consumer:
+    name: Julia ${{ matrix.julia-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        julia-version: ['1.11', '1.13']
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+    - uses: julia-actions/setup-julia@v3
+      with:
+        version: ${{ matrix.julia-version }}
+    - uses: julia-actions/cache@v3
+    - name: Resolve and load a pinned consumer project
+      env:
+        JULIA_PKG_PRECOMPILE_AUTO: '0'
+      shell: julia --color=yes {0}
+      run: |
+        using Pkg
+        repo, rev = ENV["GITHUB_WORKSPACE"], readchomp(`git -C $(ENV["GITHUB_WORKSPACE"]) rev-parse HEAD`)
+        project = mktempdir()
+        source(subdir) = "{url = $(repr(repo)), subdir = $(repr(subdir)), rev = $(repr(rev))}"
+        write(joinpath(project, "Project.toml"), """
+        [deps]
+        AlgebraicEpiMech = "a6e39d6b-8b2d-49f3-aca0-f4154643f040"
+        ConfigurableEpi = "805b86f7-2d53-4db0-a930-efd5b25deb53"
+
+        [sources]
+        AlgebraicEpiMech = $(source("AlgebraicEpiMech"))
+        ConfigurableEpi = $(source("ConfigurableEpi"))
+        """)
+        Pkg.activate(project)
+        Pkg.instantiate()
+        using ConfigurableEpi
+        @assert isdefined(ConfigurableEpi, :SplitMixtureEngine)
+        @assert isdefined(ConfigurableEpi, :restore_engine_state!)

@@ -38,11 +38,13 @@ jobs:
       run: |
         using Pkg
 
+        # The wrapper's sources pin a release tag, which does not exist before that release is
+        # tagged, so all three packages come from the checkout.
         Pkg.activate(mktempdir())
-        Pkg.add(url = ENV["GITHUB_WORKSPACE"], subdir = "AlgebraicEpiModels")
         Pkg.develop([
             PackageSpec(path = joinpath(ENV["GITHUB_WORKSPACE"], "AlgebraicEpiMech")),
             PackageSpec(path = joinpath(ENV["GITHUB_WORKSPACE"], "ConfigurableEpi")),
+            PackageSpec(path = joinpath(ENV["GITHUB_WORKSPACE"], "AlgebraicEpiModels")),
         ])
 
         using AlgebraicEpiModels
