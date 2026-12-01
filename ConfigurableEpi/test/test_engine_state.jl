@@ -149,3 +149,23 @@ end
     @test_throws ArgumentError restore_engine_state!(lw(n_particles = 61), saved; seed = 2)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(), saved; seed = 2)
 end
+
+# A state written by an earlier run (fixtures/make_engine_state_bump.jl) still reads, restores and
+# forecasts. The saved fields are LowLevelParticleFilters' particle-filter state by name, so a
+# release of that package that changes them fails here rather than in a consumer.
+@testset "a committed state reads and restores" begin
+    dir = joinpath(@__DIR__, "fixtures", "engine_state_bump")
+    saved = read_engine_state(dir)
+    @test haskey(saved.metadata["packages"], "LowLevelParticleFilters")
+    engine = build_inference(
+        PF(n_particles = 20, threads = false),
+        SplitMixture(;
+            parameters = ["amp"], grid_points = 5, grid_span = 2.0, score_stride = 3, score_warmup = 6,
+            score = MarginalCRPS(horizons = [3, 6], draws = 8, pairings = 2), reference = LiuWestReference(n_particles = 50),
+        ),
+        bump_model(); dt = 1.0, supersample = 1, n_ahead = 6, n_draws = 50, rng = Xoshiro(1),
+    )
+    restored = restore_engine_state!(engine, saved.state; seed = 2)
+    @test same_state(engine_state(restored), saved.state)
+    @test all(isfinite, fit_forecast!(restored, bump_data(Xoshiro(5), 70), 2).samples)
+end

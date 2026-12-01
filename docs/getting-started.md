@@ -31,6 +31,25 @@ cd AlgebraicEpiModels
 julia --project=ConfigurableEpi -e 'using Pkg; Pkg.instantiate(); Pkg.test()'
 ```
 
+### Pinning a release from another project
+
+A project that depends on the packages, such as a production forecasting pipeline, should pin a release tag so that its results do not change when `main` does.
+List both packages in its `Project.toml`, each with its `url`, `subdir` and `rev`, and commit its `Manifest.toml`:
+
+```toml
+[deps]
+AlgebraicEpiMech = "a6e39d6b-8b2d-49f3-aca0-f4154643f040"
+ConfigurableEpi = "805b86f7-2d53-4db0-a930-efd5b25deb53"
+
+[sources]
+AlgebraicEpiMech = {url = "https://github.com/CDCgov/AlgebraicEpiModels", subdir = "AlgebraicEpiMech", rev = "v0.3.1"}
+ConfigurableEpi = {url = "https://github.com/CDCgov/AlgebraicEpiModels", subdir = "ConfigurableEpi", rev = "v0.3.1"}
+```
+
+Both entries are needed on Julia 1.11 and 1.12, where ConfigurableEpi's own source for AlgebraicEpiMech is not followed, and they keep the two packages at one tag on any version.
+`Pkg.instantiate()` then installs exactly what the manifest records.
+To move to a later release, change both `rev`s and run `Pkg.update()`.
+
 ## The basic idea: composing nets with pullbacks and pushouts
 
 AlgebraicEpiMech uses two complementary ways to combine Petri nets.

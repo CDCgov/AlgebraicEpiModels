@@ -1,7 +1,7 @@
 name = "ConfigurableEpi"
 uuid = "805b86f7-2d53-4db0-a930-efd5b25deb53"
 authors = ["Samuel Brand <usi1@cdc.gov>"]
-version = "0.3.0"
+version = "0.3.1"
 
 [workspace]
 projects = ["test"]

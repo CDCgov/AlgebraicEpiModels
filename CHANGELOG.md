@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## v0.3.1
+
+All three packages move to 0.3.1.
+AlgebraicEpiMech has no changes.
+
+### Added
+
+- ConfigurableEpi (experimental): the split-mixture engine, `PF` + `SplitMixture`.
+  A grid of PF + Liu-West members over one slow static, each learning the other statics, weighted by the marginal CRPS of the mixture's forecasts and shrunk towards a reference.
+  Options `SplitMixture`, `MarginalCRPS`, `SpreadMatchedRate`, `FixedRate`, `LiuWestReference` and `PriorReference` under `[hyper.split_mixture]`; `SplitMixtureEngine`, `reseed_split_mixture!` for forecast forks, and `split_mixture_state`.
+  It reproduces the upstream engine on a stored regression case.
+  Its score forecasts are seeded through `hash`, which Julia 1.13 changed, so one seed gives different results on Julia 1.11 and 1.12 than on 1.13.
+  New dependency `LogExpFunctions`.
+- ConfigurableEpi: `with_fixed_hyperparams` holds some learned parameters at given values; parameters a joint prior couples cannot be fixed.
+- ConfigurableEpi (experimental): saved engine state.
+  `engine_state` and `restore_engine_state!` take a fitted `PFLiuWestEngine` or `SplitMixtureEngine` to plain data and back into an engine rebuilt from the same configuration, checking a contract and reseeding the random streams.
+  `write_engine_state` and `read_engine_state` keep it in a directory of parquet tables and a checksummed `manifest.toml`.
+  New dependency `SHA`.
+- ConfigurableEpi: `ForecastResult` gains `ess_fraction` and `forecast_members`, filled by the split-mixture engine and `nothing` otherwise.
+
+### Changed
+
+- ConfigurableEpi: a `PFLiuWestEngine` owns its resampling stream (`resampling_rng`) and lends it to LowLevelParticleFilters for each predict. With an explicit independent `rng`, such as `Xoshiro(seed)`, a `deepcopy` of the engine is an isolated fork; engines built with the default `rng` still share the task-local stream for other draws.
+  Seeded PF + Liu-West results differ from 0.3.0 because resampling now uses the engine's own stream.
+- The wrapper's `[sources]` are pinned to the release tag, and the getting-started page says how a project outside this repository pins both packages.
+  A CI job resolves and loads such a project at the commit under test.
+- ConfigurableEpi: a committed engine state, written by this version, is read and restored by the tests, so a LowLevelParticleFilters release that changes its particle-filter state shows up as a failure.
+
 ## v0.3.0
 
 All three packages move to 0.3.0.

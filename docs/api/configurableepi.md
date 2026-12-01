@@ -14,7 +14,7 @@ ConfigurableEpi
 Configurable compartmental forecasting on AlgebraicEpiMech Petri nets. Three layers:
 
 - `model/`: everything that defines a model — the TOML-backed options and [`InferenceConfig`](configurableepi.md#ConfigurableEpi.InferenceConfig), priors, latent processes, the state layout, vector fields, the observation model, seasonality, ascertainment, weekday effects, initialisation — grouped into an [`EpiModel`](configurableepi.md#ConfigurableEpi.EpiModel).
-- `inference/`: the three engines built by [`build_inference`](configurableepi.md#ConfigurableEpi.build_inference-Tuple{StateFilter, HyperMethod, EpiModel}) and driven by [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!): UKF + Optimise, PF + Liu-West, EnKF + EKP.
+- `inference/`: the engines built by [`build_inference`](configurableepi.md#ConfigurableEpi.build_inference-Tuple{StateFilter, HyperMethod, EpiModel}) and driven by [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!): UKF + Optimise, PF + Liu-West, EnKF + EKP, and the experimental PF + split mixture.
 - `output/`: forecast rolls, quantiles, backtest tables, routine sample output and data linkage.
 
 
@@ -47,6 +47,18 @@ The concrete initialisation strategies, for `@option` fields.
 **`ConfigurableEpi.ReportingModeConfig`** &mdash; *Type*.
 
 The concrete reporting modes, for `@option` fields.
+
+<a id='ConfigurableEpi.SplitRate'></a>
+<a id='ConfigurableEpi.SplitRate-1'></a>
+**`ConfigurableEpi.SplitRate`** &mdash; *Type*.
+
+The learning rates a [`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture) accepts.
+
+<a id='ConfigurableEpi.SplitReference'></a>
+<a id='ConfigurableEpi.SplitReference-1'></a>
+**`ConfigurableEpi.SplitReference`** &mdash; *Type*.
+
+The references a [`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture) accepts.
 
 <a id='ConfigurableEpi.StateFilterConfig'></a>
 <a id='ConfigurableEpi.StateFilterConfig-1'></a>
@@ -130,6 +142,29 @@ LiuWest(; discount = 0.95, jitter_floor_fraction = DEFAULT_JITTER_FLOOR_FRACTION
 
 Learn static hyperparameters online in the particle cloud by the Liu-West shrink-jitter kernel. `forgetting_memory_days` (parameter => days) adds Kulhavý forgetting toward the prior, merged over the model's own defaults. `replay_on_revision` marks whether revised, already-assimilated data should trigger a full replay; the package does not read it.
 
+<a id='ConfigurableEpi.LiuWestReference'></a>
+<a id='ConfigurableEpi.LiuWestReference-1'></a>
+**`ConfigurableEpi.LiuWestReference`** &mdash; *Type*.
+
+```julia
+LiuWestReference(; n_particles = 3000, liu_west = LiuWest(), threads = false, inflation = 1.0,
+                 prior_share = 1e-6)        # [hyper.split_mixture.reference.liu_west]
+PriorReference()                            # [hyper.split_mixture.reference.prior]
+```
+
+What a [`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture)'s weights are shrunk towards. `liu_west` runs one particle filter of `n_particles` learning every static by `liu_west`, and uses its cloud on the slow static: a kernel density on the grid, stretched about its mean by `inflation`, with `prior_share` of the prior mixed in. `prior` is the slow static's prior.
+
+<a id='ConfigurableEpi.MarginalCRPS'></a>
+<a id='ConfigurableEpi.MarginalCRPS-1'></a>
+**`ConfigurableEpi.MarginalCRPS`** &mdash; *Type*.
+
+```julia
+MarginalCRPS(; horizons = [7, 14, 21, 28], draws = 32, pairings = 4, signal = 1)
+                                            # [hyper.split_mixture.score]
+```
+
+The forecast score of a [`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture): the mean over `horizons` (steps after a score origin) of each horizon's CRPS for observation `signal` on the `log(y + 1)` scale, from `draws` forecast paths per member and origin. The spread term pairs draw `k` with draw `k + s` for `s = 1:pairings`.
+
 <a id='ConfigurableEpi.NoDayOfWeekConfig'></a>
 <a id='ConfigurableEpi.NoDayOfWeekConfig-1'></a>
 **`ConfigurableEpi.NoDayOfWeekConfig`** &mdash; *Type*.
@@ -210,6 +245,37 @@ SlowModeInitialisation(; boundary_low = 0.3, boundary_high = 0.7,
 ```
 
 Reconstruct the susceptible fraction from the incidence observed before the fit starts. The susceptible fraction when that history begins is uniform on `[boundary_low, boundary_high]`, and the historical ascertainment is the initial one times a log-normal multiplier with log-sd `historical_multiplier_logsd` (by default within a factor of 2 with 90% probability).
+
+<a id='ConfigurableEpi.SplitMixture'></a>
+<a id='ConfigurableEpi.SplitMixture-1'></a>
+**`ConfigurableEpi.SplitMixture`** &mdash; *Type*.
+
+```julia
+SplitMixture(; parameters, grid_points = 41, grid_span = 2.5, liu_west = LiuWest(),
+             score_stride = 7, score_warmup = 28, threads = false, score = MarginalCRPS(),
+             learning_rate = SpreadMatchedRate(), reference = LiuWestReference())
+                                            # [hyper.split_mixture]
+```
+
+Experimental. A grid over one slow static, each grid value a particle filter learning the other statics by Liu-West, weighted by the mixture's forecast score; see the ConfigurableEpi docs page.
+
+- `parameters`: the slow static, one name.
+- `grid_points`, `grid_span`: grid size and half-width in prior standard deviations, in the unconstrained coordinate.
+- `liu_west`: every member's learner for the other statics.
+- `score_stride`, `score_warmup`: a score origin every `score_stride` slots from `score_warmup`.
+- `threads`: members in parallel (not together with `filter.pf.threads`).
+- `score`, `learning_rate`, `reference`: see [`MarginalCRPS`](configurableepi.md#ConfigurableEpi.MarginalCRPS), [`SplitRate`](configurableepi.md#ConfigurableEpi.SplitRate) and [`SplitReference`](configurableepi.md#ConfigurableEpi.SplitReference).
+
+<a id='ConfigurableEpi.SpreadMatchedRate'></a>
+<a id='ConfigurableEpi.SpreadMatchedRate-1'></a>
+**`ConfigurableEpi.SpreadMatchedRate`** &mdash; *Type*.
+
+```julia
+SpreadMatchedRate(; multiplier = 1.0)       # [hyper.split_mixture.learning_rate.plugin]
+FixedRate(; rate)                           # [hyper.split_mixture.learning_rate.fixed]
+```
+
+The learning rate of a [`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture), the multiplier on the mean score in the weight objective (zero returns the reference). `plugin` matches the rate to the score's own sampling information, times `multiplier`; `fixed` sets it.
 
 <a id='ConfigurableEpi.StateFilter'></a>
 <a id='ConfigurableEpi.StateFilter-1'></a>
@@ -1821,6 +1887,16 @@ The model-state vector at `t = 0` under `hyperparams`.
 
 The names of the learned hyperparameters.
 
+<a id='ConfigurableEpi.with_fixed_hyperparams-Tuple{EpiModel, NamedTuple}'></a>
+<a id='ConfigurableEpi.with_fixed_hyperparams-Tuple{EpiModel, NamedTuple}-1'></a>
+**`ConfigurableEpi.with_fixed_hyperparams`** &mdash; *Method*.
+
+```julia
+with_fixed_hyperparams(model::EpiModel, fixed::NamedTuple) -> EpiModel
+```
+
+`model` with the learned parameters named in `fixed` held at those values: they leave the learned set and its per-parameter options, and their values replace the starting ones. At least one learned parameter must remain, and a parameter the joint prior couples cannot be fixed.
+
 <a id='ConfigurableEpi.with_joint_prior-Tuple{EpiModel, PriorCoupling}'></a>
 <a id='ConfigurableEpi.with_joint_prior-Tuple{EpiModel, PriorCoupling}-1'></a>
 **`ConfigurableEpi.with_joint_prior`** &mdash; *Method*.
@@ -1874,7 +1950,7 @@ The run-level settings every engine shares: the observation interval in days, th
 ForecastResult
 ```
 
-What [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) returns: `quantiles`, `fitted_means`, `summary`, `samples` and `latents`.
+What [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) returns: `quantiles`, `fitted_means`, `summary`, `samples` and `latents`; from a [`SplitMixtureEngine`](configurableepi.md#ConfigurableEpi.SplitMixtureEngine) also `ess_fraction` (per slot, `NaN` where nothing was observed) and `forecast_members` (the member each forecast draw came from), `nothing` otherwise.
 
 <a id='ConfigurableEpi.InferenceEngine'></a>
 <a id='ConfigurableEpi.InferenceEngine-1'></a>
@@ -1884,7 +1960,7 @@ What [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) returns
 InferenceEngine
 ```
 
-A `(filter, hyper)` pairing with all of its mutable state: the filter (cloud or ensemble and its random streams) and the hyperparameter state (learned values, warm-start ensembles, the window checkpoint). Passing it to [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) again continues inference. A `deepcopy` of a UKF or EnKF engine is an isolated fork. A particle-filter fork copies the cloud and its own streams, but LowLevelParticleFilters resamples from the task-local RNG, as does an engine built with the default `rng`, and the copies share it.
+A `(filter, hyper)` pairing with all of its mutable state: the filter (cloud or ensemble and its random streams) and the hyperparameter state (learned values, warm-start ensembles, the window checkpoint). Passing it to [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) again continues inference. A `deepcopy` of a UKF or EnKF engine is an isolated fork, and so is a particle-filter engine, which owns its resampling stream, unless it was built with the default `rng`: that is the task-local stream, and the copies share it.
 
 <a id='ConfigurableEpi.build_inference-Tuple{StateFilter, HyperMethod, EpiModel}'></a>
 <a id='ConfigurableEpi.build_inference-Tuple{StateFilter, HyperMethod, EpiModel}-1'></a>
@@ -1896,7 +1972,7 @@ build_inference(filter, hyper, model::EpiModel; dt, supersample = 2, integrator 
 build_inference(cfg::InferenceConfig, model::EpiModel; rng = Random.default_rng())
 ```
 
-Build the inference engine for a `(filter, hyper)` pairing: [`UKF`](configurableepi.md#ConfigurableEpi.UKF) + [`Optimise`](configurableepi.md#ConfigurableEpi.Optimise), [`PF`](configurableepi.md#ConfigurableEpi.PF) + [`LiuWest`](configurableepi.md#ConfigurableEpi.LiuWest) or [`EnKF`](configurableepi.md#ConfigurableEpi.EnKF) + [`EKP`](configurableepi.md#ConfigurableEpi.EKP). Drive it with [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!). The [`InferenceConfig`](configurableepi.md#ConfigurableEpi.InferenceConfig) form takes the pairing, `dt = step_days`, `supersample`, `integrator`, `n_ahead` and `n_draws` from the config.
+Build the inference engine for a `(filter, hyper)` pairing: [`UKF`](configurableepi.md#ConfigurableEpi.UKF) + [`Optimise`](configurableepi.md#ConfigurableEpi.Optimise), [`PF`](configurableepi.md#ConfigurableEpi.PF) + [`LiuWest`](configurableepi.md#ConfigurableEpi.LiuWest), [`EnKF`](configurableepi.md#ConfigurableEpi.EnKF) + [`EKP`](configurableepi.md#ConfigurableEpi.EKP) or [`PF`](configurableepi.md#ConfigurableEpi.PF) + [`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture) (experimental). Drive it with [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!). The [`InferenceConfig`](configurableepi.md#ConfigurableEpi.InferenceConfig) form takes the pairing, `dt = step_days`, `supersample`, `integrator`, `n_ahead` and `n_draws` from the config.
 
 <a id='ConfigurableEpi.fit_forecast!'></a>
 <a id='ConfigurableEpi.fit_forecast!-1'></a>
@@ -1984,6 +2060,67 @@ EnKFEKPEngine
 ```
 
 EnKF + EKP: replays the complete series each origin and recalibrates every `reopt_interval` origins, warm-starting from the previous outer ensemble.
+
+<a id='ConfigurableEpi.SplitMixtureEngine'></a>
+<a id='ConfigurableEpi.SplitMixtureEngine-1'></a>
+**`ConfigurableEpi.SplitMixtureEngine`** &mdash; *Type*.
+
+```julia
+SplitMixtureEngine
+```
+
+Experimental. A grid of PF + Liu-West members over one slow static, weighted by the forecast score of their mixture ([`SplitMixture`](configurableepi.md#ConfigurableEpi.SplitMixture)). Each [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) appends slots: every member filters them once, forecasts from the score origins among them, origins whose targets are now observed join the score table, and the weights are refitted against the reference. A fork made with [`reseed_split_mixture!`](configurableepi.md#ConfigurableEpi.reseed_split_mixture!-Tuple{SplitMixtureEngine, Integer}) filters and forecasts only.
+
+<a id='ConfigurableEpi.build_inference-Tuple{PF, SplitMixture, EpiModel}'></a>
+<a id='ConfigurableEpi.build_inference-Tuple{PF, SplitMixture, EpiModel}-1'></a>
+**`ConfigurableEpi.build_inference`** &mdash; *Method*.
+
+```julia
+build_inference(filter::PF, hyper::SplitMixture, model; dt, supersample = 2, integrator = Rk4,
+                n_ahead, n_draws = 2000, rng = Random.default_rng())
+```
+
+Experimental. A [`SplitMixtureEngine`](configurableepi.md#ConfigurableEpi.SplitMixtureEngine): one PF + Liu-West member per grid value of the slow static, all started from one seed, and the reference's own filter. `rng` seeds the members, the reference, the score forecasts and the forecast stream.
+
+<a id='ConfigurableEpi.reseed_split_mixture!-Tuple{SplitMixtureEngine, Integer}'></a>
+<a id='ConfigurableEpi.reseed_split_mixture!-Tuple{SplitMixtureEngine, Integer}-1'></a>
+**`ConfigurableEpi.reseed_split_mixture!`** &mdash; *Method*.
+
+```julia
+reseed_split_mixture!(engine, seed) -> engine
+```
+
+Experimental. Turn an already copied [`SplitMixtureEngine`](configurableepi.md#ConfigurableEpi.SplitMixtureEngine) into a forecast fork: reseed every member's streams with one value (keeping the common random numbers), including a threaded filter's per-thread noise streams, and the forecast stream, and stop it scoring or refitting. Typically `reseed_split_mixture!(deepcopy(engine), seed)`.
+
+<a id='ConfigurableEpi.split_mixture_state-Tuple{SplitMixtureEngine}'></a>
+<a id='ConfigurableEpi.split_mixture_state-Tuple{SplitMixtureEngine}-1'></a>
+**`ConfigurableEpi.split_mixture_state`** &mdash; *Method*.
+
+```julia
+split_mixture_state(engine) -> (; parameter, values, weights, reference, learning_rate, scored_origins)
+```
+
+Experimental. A fitted [`SplitMixtureEngine`](configurableepi.md#ConfigurableEpi.SplitMixtureEngine)'s grid: the slow static's `values` on its model scale, their `weights`, and the `reference` weights they were shrunk towards.
+
+<a id='ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}'></a>
+<a id='ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}-1'></a>
+**`ConfigurableEpi.engine_state`** &mdash; *Method*.
+
+```julia
+engine_state(engine) -> NamedTuple
+```
+
+Experimental. The filtering state of a [`PFLiuWestEngine`](configurableepi.md#ConfigurableEpi.PFLiuWestEngine) or a fitted [`SplitMixtureEngine`](configurableepi.md#ConfigurableEpi.SplitMixtureEngine) as plain arrays and numbers, with a `contract` describing the layout they assume. Every filter is predicted to its next slot. Random streams are not part of it: rebuild the engine from its configuration and install the state with [`restore_engine_state!`](configurableepi.md#ConfigurableEpi.restore_engine_state!-Tuple{PFLiuWestEngine, Any}).
+
+<a id='ConfigurableEpi.restore_engine_state!-Tuple{PFLiuWestEngine, Any}'></a>
+<a id='ConfigurableEpi.restore_engine_state!-Tuple{PFLiuWestEngine, Any}-1'></a>
+**`ConfigurableEpi.restore_engine_state!`** &mdash; *Method*.
+
+```julia
+restore_engine_state!(engine, state; seed) -> engine
+```
+
+Experimental. Install a state from [`engine_state`](configurableepi.md#ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}) into an engine built from the same configuration, after checking the state's contract against it, and reseed the engine's random streams from `seed`. A split mixture is first cut down to the grid values the state kept; its members share one seed per stream, as they do when built. Restore the persistent engine, then fork it.
 
 <a id='ConfigurableEpi.LearnedHyperparams'></a>
 <a id='ConfigurableEpi.LearnedHyperparams-1'></a>
@@ -2149,6 +2286,26 @@ write_forecast_samples(path, table_or_tables) -> path
 ```
 
 Write one sample table, or an iterable of schema-identical tables, to `samples.parquet` through DuckDB (`COPY ... FORMAT parquet`), combining the batches inside DuckDB.
+
+<a id='ConfigurableEpi.read_engine_state-Tuple{AbstractString}'></a>
+<a id='ConfigurableEpi.read_engine_state-Tuple{AbstractString}-1'></a>
+**`ConfigurableEpi.read_engine_state`** &mdash; *Method*.
+
+```julia
+read_engine_state(dir) -> (; state, metadata)
+```
+
+Experimental. Read a directory written by [`write_engine_state`](configurableepi.md#ConfigurableEpi.write_engine_state-Tuple{AbstractString, Any}), after verifying every table against its checksum. `state` has the shape [`engine_state`](configurableepi.md#ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}) returns and goes to [`restore_engine_state!`](configurableepi.md#ConfigurableEpi.restore_engine_state!-Tuple{PFLiuWestEngine, Any}); `metadata` is the caller's, as written.
+
+<a id='ConfigurableEpi.write_engine_state-Tuple{AbstractString, Any}'></a>
+<a id='ConfigurableEpi.write_engine_state-Tuple{AbstractString, Any}-1'></a>
+**`ConfigurableEpi.write_engine_state`** &mdash; *Method*.
+
+```julia
+write_engine_state(dir, state; metadata = Dict()) -> dir
+```
+
+Experimental. Write a state from [`engine_state`](configurableepi.md#ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}) to the new directory `dir`: parquet tables for the particle clouds and score draws, and `manifest.toml` holding the contract, the small arrays, a SHA-256 per table and the caller's `metadata` (anything TOML can hold; this package does not read it). The manifest is written last, so a directory with one is complete. An existing state is never overwritten.
 
 <a id='ConfigurableEpi.DataLink'></a>
 <a id='ConfigurableEpi.DataLink-1'></a>
