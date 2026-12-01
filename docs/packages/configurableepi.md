@@ -68,6 +68,20 @@ For a parameter that drifts it pulls towards an old regime, and such a parameter
 `reseed_split_mixture!(deepcopy(engine), seed)` makes a forecast fork, which filters and forecasts without scoring or refitting, for data the persistent engine should not keep, such as provisional days.
 `split_mixture_state` returns the grid, its weights and the reference.
 
+### Saving and restoring an engine
+
+Saved engine state is experimental, and its format may change between releases.
+
+A fitted PF + Liu-West or split-mixture engine can be saved and later restored, so that a long fit on settled data is done once and a later run only assimilates the new days and forecasts.
+`engine_state(engine)` returns the engine's filtering state as plain arrays and numbers, with a contract describing the layout they assume (state and parameter order, particle counts, `dt`, `supersample`, and for a split mixture its grid parameter and score settings).
+`write_engine_state(dir, state; metadata)` writes it as parquet tables and a `manifest.toml` that holds the small arrays, the contract, your `metadata` and a SHA-256 per table.
+The manifest is written last, so a directory that has one is complete, and an existing state is never overwritten.
+
+To continue, rebuild the engine from the same configuration and install the state with `restore_engine_state!(engine, read_engine_state(dir).state; seed)`.
+The contract is checked first, and a mismatch is an error naming the entry.
+Random streams are not saved: the restored engine is reseeded from `seed`, so it continues the original in distribution, not draw for draw.
+Save the persistent engine, not a forecast fork; restore it, then fork it.
+
 ## The model contract
 
 An `EpiModel` bundles everything an engine needs:
