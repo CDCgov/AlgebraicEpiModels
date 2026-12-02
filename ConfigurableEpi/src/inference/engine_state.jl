@@ -38,9 +38,15 @@ function _restore_filter!(pf, saved)
     return pf
 end
 
+# A learned parameter's bounds fix the transform its unconstrained particle coordinate goes through.
+_parameter_bounds(prior) = Dict{String, Any}(something(only(get_all_constraints(prior)).bounds, Dict{String, Any}()))
+
 _contract(e::PFLiuWestEngine) = Dict{String, Any}(
     "state_order" => collect(String.(all_names(e.core.model.layout))),
     "parameter_order" => collect(String.(e.learned.names)),
+    "parameter_bounds" => Dict{String, Any}(
+        String(name) => _parameter_bounds(prior) for (name, prior) in zip(e.learned.names, e.learned.priors)
+    ),
     "n_particles" => e.filter_cfg.n_particles,
     "dt" => e.core.settings.dt,
     "supersample" => e.core.settings.supersample,
@@ -53,8 +59,8 @@ function _contract(e::SplitMixtureEngine)
         "n_obs" => e.n_obs,
         "members" => _contract(first(e.members).engine),
         "score" => Dict{String, Any}(
-            "horizons" => collect(Int, score.horizons), "draws" => score.draws, "signal" => score.signal,
-            "warmup" => e.hyper.score_warmup, "stride" => e.hyper.score_stride,
+            "horizons" => collect(Int, score.horizons), "draws" => score.draws, "pairings" => score.pairings,
+            "signal" => score.signal, "warmup" => e.hyper.score_warmup, "stride" => e.hyper.score_stride,
         ),
     )
     _add_reference_contract!(contract, e.reference)
@@ -130,7 +136,7 @@ end
 
 Experimental. Install a state from [`engine_state`](@ref) into an engine built from the same
 configuration, after checking the state's contract against it, and reseed the engine's random
-streams from `seed`. A split mixture is first cut down to the grid values the state kept; its
+streams (and a split mixture's score seed) from `seed`. A split mixture is first cut down to the grid values the state kept; its
 members share one seed per stream, as they do when built. Restore the persistent engine, then fork
 it.
 """
@@ -172,5 +178,6 @@ function restore_engine_state!(e::SplitMixtureEngine, saved; seed::Integer)
     foreach(m -> _reseed!(m.engine, filter_seed, resampling_seed, pool_seed), e.members)
     _reseed!(e.reference, rng)
     Random.seed!(e.rng_forecast, rand(rng, UInt64))
+    e.score_seed = rand(rng, UInt64)
     return e
 end
