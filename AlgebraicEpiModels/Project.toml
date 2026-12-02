@@ -1,6 +1,6 @@
 name = "AlgebraicEpiModels"
 uuid = "b621e4e5-594b-4e55-ae0f-5d115ed6976b"
-version = "0.3.1"
+version = "0.3.3"
 authors = ["Samuel Brand <48288458+SamuelBrand1@users.noreply.github.com>"]
 
 [deps]
@@ -9,8 +9,8 @@ ConfigurableEpi = "805b86f7-2d53-4db0-a930-efd5b25deb53"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
 
 [sources]
-AlgebraicEpiMech = {url = "https://github.com/CDCgov/AlgebraicEpiModels", subdir = "AlgebraicEpiMech", rev = "v0.3.1"}
-ConfigurableEpi = {url = "https://github.com/CDCgov/AlgebraicEpiModels", subdir = "ConfigurableEpi", rev = "v0.3.1"}
+AlgebraicEpiMech = {url = "https://github.com/CDCgov/AlgebraicEpiModels", subdir = "AlgebraicEpiMech", rev = "v0.3.3"}
+ConfigurableEpi = {url = "https://github.com/CDCgov/AlgebraicEpiModels", subdir = "ConfigurableEpi", rev = "v0.3.3"}
 
 [compat]
 AlgebraicEpiMech = "0.3"
