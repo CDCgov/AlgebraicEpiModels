@@ -2120,7 +2120,7 @@ Experimental. The filtering state of a [`PFLiuWestEngine`](configurableepi.md#Co
 restore_engine_state!(engine, state; seed) -> engine
 ```
 
-Experimental. Install a state from [`engine_state`](configurableepi.md#ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}) into an engine built from the same configuration, after checking the state's contract against it, and reseed the engine's random streams from `seed`. A split mixture is first cut down to the grid values the state kept; its members share one seed per stream, as they do when built. Restore the persistent engine, then fork it.
+Experimental. Install a state from [`engine_state`](configurableepi.md#ConfigurableEpi.engine_state-Tuple{PFLiuWestEngine}) into an engine built from the same configuration, after checking the state's contract against it, and reseed the engine's random streams (and a split mixture's score seed) from `seed`. A split mixture is first cut down to the grid values the state kept; its members share one seed per stream, as they do when built. Restore the persistent engine, then fork it.
 
 <a id='ConfigurableEpi.LearnedHyperparams'></a>
 <a id='ConfigurableEpi.LearnedHyperparams-1'></a>

@@ -30,6 +30,7 @@ function copy_state_streams!(to::SplitMixtureEngine, from::SplitMixtureEngine)
     foreach((a, b) -> copy_state_streams!(a.engine, b.engine), to.members, from.members)
     copy_state_streams!(to.reference, from.reference)
     copy!(to.rng_forecast, from.rng_forecast)
+    to.score_seed = from.score_seed
     return to
 end
 
@@ -82,13 +83,14 @@ end
     @test restored.weights == original.weights && restored.table.A == original.table.A
     @test restored.truth == original.truth && restored.tabulated == original.tabulated
 
-    # Reseeded, it is a different draw of the same thing, reproducible in the seed.
-    runs = map((11, 11, 12)) do seed
-        e = restore_engine_state!(build_state_engine(seed = 99), saved; seed)
+    # Reseeded, it is a different draw of the same thing, reproducible in the restore seed whatever
+    # the seed the engine was built with.
+    runs = map(((11, 99), (11, 98), (12, 99))) do (seed, build_seed)
+        e = restore_engine_state!(build_state_engine(seed = build_seed), saved; seed)
         result = fit_forecast!(e, state_ys, 2)
         (; samples = result.samples, weights = copy(e.weights))
     end
-    @test runs[1].samples == runs[2].samples && runs[1].samples != runs[3].samples
+    @test runs[1] == runs[2] && runs[1].samples != runs[3].samples
     @test all(isfinite, runs[3].samples) && sum(runs[3].weights) ≈ 1
     @test runs[3].samples != expected.samples
 
@@ -124,6 +126,8 @@ end
     @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(grid_points = 7)), state; seed = 1)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(grid_span = 1.0)), state; seed = 1)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(score = state_crps(horizons = [3, 6]))), state; seed = 1)
+    paired_twice = MarginalCRPS(; horizons = [3, 6, 9], draws = 16, pairings = 2)
+    @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(score = paired_twice)), state; seed = 1)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(score_stride = 4)), state; seed = 1)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(reference = PriorReference())), state; seed = 1)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(state_split(reference = LiuWestReference(n_particles = 100))), state; seed = 1)
@@ -132,8 +136,8 @@ end
 end
 
 @testset "PF + Liu-West" begin
-    lw(; seed = 7, n_particles = 60) = build_inference(
-        PF(n_particles = n_particles, threads = false), LiuWest(), bump_model();
+    lw(; seed = 7, n_particles = 60, model = bump_model()) = build_inference(
+        PF(n_particles = n_particles, threads = false), LiuWest(), model;
         dt = 1.0, supersample = 1, n_ahead = 10, n_draws = 200, rng = Xoshiro(seed),
     )
     original = lw()
@@ -147,6 +151,9 @@ end
     copy_state_streams!(restored, original)
     @test fit_forecast!(restored, state_ys, 2).samples == fit_forecast!(original, state_ys, 2).samples
     @test_throws ArgumentError restore_engine_state!(lw(n_particles = 61), saved; seed = 2)
+    # Same name, other transform: the saved coordinates of `amp` would mean other values.
+    unbounded = bump_model(amp_prior = unconstrained_gaussian(:amp, 0.5, 0.4))
+    @test_throws ArgumentError restore_engine_state!(lw(model = unbounded), saved; seed = 2)
     @test_throws ArgumentError restore_engine_state!(build_state_engine(), saved; seed = 2)
 end
 

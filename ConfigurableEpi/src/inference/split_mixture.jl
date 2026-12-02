@@ -58,7 +58,7 @@ mutable struct SplitMixtureEngine{C <: EngineCore, S <: SplitMember, R} <: Infer
     failed_members::Int
     fork::Bool
     hyperparams::NamedTuple             # the mixture's estimates, merged over the model's
-    const score_seed::UInt64
+    score_seed::UInt64                  # reset by `restore_engine_state!`
     const rng_forecast::Random.Xoshiro
 end
 

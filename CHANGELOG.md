@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- ConfigurableEpi (experimental): the saved engine state's contract now includes each learned parameter's bounds and the score's `pairings`.
+  A state is no longer restored into an engine that would read its particle coordinates through another transform, or score with another number of pairings.
+  States saved by 0.3.1 do not restore.
+- ConfigurableEpi (experimental): `restore_engine_state!` also resets a split mixture's score seed from the restore seed, so a continuation depends on the restore seed alone and not on the seed the engine was built with.
+
 ## v0.3.1
 
 All three packages move to 0.3.1.
@@ -26,7 +35,8 @@ AlgebraicEpiMech has no changes.
 
 ### Changed
 
-- ConfigurableEpi: a `PFLiuWestEngine` owns its resampling stream (`resampling_rng`) and lends it to LowLevelParticleFilters for each predict. With an explicit independent `rng`, such as `Xoshiro(seed)`, a `deepcopy` of the engine is an isolated fork; engines built with the default `rng` still share the task-local stream for other draws.
+- ConfigurableEpi: a `PFLiuWestEngine` owns its resampling stream (`resampling_rng`) and lends it to LowLevelParticleFilters for each predict.
+  With an explicit independent `rng`, such as `Xoshiro(seed)`, a `deepcopy` of the engine is an isolated fork; engines built with the default `rng` still share the task-local stream for other draws.
   Seeded PF + Liu-West results differ from 0.3.0 because resampling now uses the engine's own stream.
 - The wrapper's `[sources]` are pinned to the release tag, and the getting-started page says how a project outside this repository pins both packages.
   A CI job resolves and loads such a project at the commit under test.
