@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## Unreleased
 
+### Changed
+
+- ConfigurableEpi: requires LowLevelParticleFilters 3.41, which resamples from the filter's own `rng`.
+  `PFLiuWestEngine` no longer has a `resampling_rng` field or lends a stream to the task-local RNG around each predict; the filter's `rng` drives resampling as well as the dynamics, measurement and Liu-West draws.
+  A `deepcopy` of an engine built with an explicit independent `rng` is still an isolated fork.
+  Seeded PF + Liu-West and split-mixture results differ from 0.3.3, and `restore_engine_state!` and `reseed_split_mixture!` draw one fewer seed.
+
 ### Fixed
 
 - ConfigurableEpi (experimental): the saved engine state's contract now includes each learned parameter's bounds and the score's `pairings`.

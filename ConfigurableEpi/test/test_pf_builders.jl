@@ -97,12 +97,8 @@ import Random
         T = 10
         us = fill(Float64[], T)
         y_data = [[5.0 + 2.0 * t] for t in 1:T]
-        # LLPF's `ResampleSystematic` draws its offset from the GLOBAL rng (`rand()`, not
-        # `pf.rng`), so the reproducibility contract — which run_model.jl satisfies via
-        # `Random.seed!(seed)` — covers the global stream as well as the filter rng.
-        Random.seed!(31)
         sol1 = forward_trajectory(make_threaded_pf(11), us, y_data)
-        Random.seed!(31)
+        rand(100)
         sol2 = forward_trajectory(make_threaded_pf(11), us, y_data)
         @test isfinite(sol1.ll)
         @test sol1.ll == sol2.ll

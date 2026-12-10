@@ -23,7 +23,6 @@ same_state(a, b) = isequal(a, b)
 # The test stands in for the random streams a state does not carry.
 function copy_state_streams!(to::CE.PFLiuWestEngine, from::CE.PFLiuWestEngine)
     copy!(to.filter.rng, from.filter.rng)
-    copy!(to.resampling_rng, from.resampling_rng)
     return to
 end
 function copy_state_streams!(to::SplitMixtureEngine, from::SplitMixtureEngine)
