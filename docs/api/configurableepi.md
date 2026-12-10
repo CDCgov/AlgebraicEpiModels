@@ -1960,7 +1960,7 @@ What [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) returns
 InferenceEngine
 ```
 
-A `(filter, hyper)` pairing with all of its mutable state: the filter (cloud or ensemble and its random streams) and the hyperparameter state (learned values, warm-start ensembles, the window checkpoint). Passing it to [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) again continues inference. A `deepcopy` of a UKF or EnKF engine is an isolated fork, and so is a particle-filter engine, which owns its resampling stream, unless it was built with the default `rng`: that is the task-local stream, and the copies share it.
+A `(filter, hyper)` pairing with all of its mutable state: the filter (cloud or ensemble and its random streams) and the hyperparameter state (learned values, warm-start ensembles, the window checkpoint). Passing it to [`fit_forecast!`](configurableepi.md#ConfigurableEpi.fit_forecast!) again continues inference. A `deepcopy` of a UKF or EnKF engine is an isolated fork, and so is a particle-filter engine unless it was built with the default `rng`: that is the task-local stream, and the copies share it.
 
 <a id='ConfigurableEpi.build_inference-Tuple{StateFilter, HyperMethod, EpiModel}'></a>
 <a id='ConfigurableEpi.build_inference-Tuple{StateFilter, HyperMethod, EpiModel}-1'></a>

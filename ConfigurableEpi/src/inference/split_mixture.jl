@@ -204,7 +204,7 @@ function _advance_split_member!(e::SplitMixtureEngine, i::Integer, ys, range; sc
             m.origin_cloud, m.origin_weights = deepcopy(cloud), copy(weights)
         end
         observed && lw.update!(state(pf).xprev, weights)
-        _predict_lw!(lw, t)
+        predict!(pf, _NO_INPUT, base, t)
     end
     return m
 end
@@ -459,11 +459,8 @@ Typically `reseed_split_mixture!(deepcopy(engine), seed)`.
 """
 function reseed_split_mixture!(e::SplitMixtureEngine, seed::Integer)
     rng = Random.Xoshiro(seed)
-    filter_seed, resampling_seed = rand(rng, UInt64), rand(rng, UInt64)
-    for m in e.members
-        Random.seed!(m.engine.filter.rng, filter_seed)
-        Random.seed!(m.engine.resampling_rng, resampling_seed)
-    end
+    filter_seed = rand(rng, UInt64)
+    foreach(m -> Random.seed!(m.engine.filter.rng, filter_seed), e.members)
     Random.seed!(e.rng_forecast, rand(rng, UInt64))
     pool_seed = rand(rng, UInt64)
     foreach(m -> _reseed_pool!(m.engine.filter.dynamics.noise_rng, pool_seed), e.members)

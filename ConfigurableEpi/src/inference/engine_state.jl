@@ -84,14 +84,13 @@ function _require_contract(expected, saved, path = "contract")
 end
 
 # One value per stream; `pool_seed` reseeds a threaded filter's per-thread propagation streams.
-function _reseed!(e::PFLiuWestEngine, filter_seed, resampling_seed, pool_seed)
+function _reseed!(e::PFLiuWestEngine, filter_seed, pool_seed)
     Random.seed!(e.filter.rng, filter_seed)
-    Random.seed!(e.resampling_rng, resampling_seed)
     _reseed_pool!(e.filter.dynamics.noise_rng, pool_seed)
     return e
 end
 _reseed!(::Nothing, _rng) = nothing
-_reseed!(e::PFLiuWestEngine, rng::Random.AbstractRNG) = _reseed!(e, rand(rng, UInt64), rand(rng, UInt64), rand(rng, UInt64))
+_reseed!(e::PFLiuWestEngine, rng::Random.AbstractRNG) = _reseed!(e, rand(rng, UInt64), rand(rng, UInt64))
 
 _saved_filter(::Nothing) = nothing
 _saved_filter(e::PFLiuWestEngine) = _filter_state(e.filter)
@@ -174,8 +173,8 @@ function restore_engine_state!(e::SplitMixtureEngine, saved; seed::Integer)
     e.solver_iterations, e.solver_residual, e.solver_converged = saved.solver_iterations, saved.solver_residual, saved.solver_converged
 
     rng = Random.Xoshiro(seed)
-    filter_seed, resampling_seed, pool_seed = rand(rng, UInt64), rand(rng, UInt64), rand(rng, UInt64)
-    foreach(m -> _reseed!(m.engine, filter_seed, resampling_seed, pool_seed), e.members)
+    filter_seed, pool_seed = rand(rng, UInt64), rand(rng, UInt64)
+    foreach(m -> _reseed!(m.engine, filter_seed, pool_seed), e.members)
     _reseed!(e.reference, rng)
     Random.seed!(e.rng_forecast, rand(rng, UInt64))
     e.score_seed = rand(rng, UInt64)

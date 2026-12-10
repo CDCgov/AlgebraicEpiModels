@@ -164,7 +164,7 @@ end
     @test all(m -> size(first(m)) == (8, 3), again.moments) && sum(again.weights) ≈ 1
 end
 
-@testset "a particle-filter engine owns its resampling stream" begin
+@testset "a particle-filter engine resamples from its own stream" begin
     ys = bump_data(Xoshiro(9), 40)
     engine() = build_inference(
         PF(n_particles = 50, threads = false), LiuWest(), bump_model(); dt = 1.0, supersample = 1, n_ahead = 5, n_draws = 50,
