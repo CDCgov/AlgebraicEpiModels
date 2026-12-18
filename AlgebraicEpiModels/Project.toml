@@ -1,6 +1,6 @@
 name = "AlgebraicEpiModels"
 uuid = "b621e4e5-594b-4e55-ae0f-5d115ed6976b"
-version = "0.3.3"
+version = "0.3.4"
 authors = ["Samuel Brand <48288458+SamuelBrand1@users.noreply.github.com>"]
 
 [deps]
