@@ -365,18 +365,18 @@ _latent_sd(latent_samples::AbstractArray{<:Real, 3}) =
 
 _summary() = DataFrame(parameter = String[], statistic = String[], value = Float64[])
 
+# An empty `update_range` is `(T + 1):T`: an online engine already predicted past the origin `T`.
 function _validate_fit(observations, update_range, forecast_number)
     T = length(observations)
-    isempty(update_range) && throw(ArgumentError("update_range must not be empty"))
-    first(update_range) >= 1 && last(update_range) == T || throw(
-        ArgumentError("update_range must end at the forecast origin $T; got $(first(update_range)):$(last(update_range))")
+    first(update_range) >= 1 && last(update_range) == T && (!isempty(update_range) || first(update_range) == T + 1) || throw(
+        ArgumentError("update_range must end at the forecast origin $T, or be the empty $(T + 1):$T; got $(first(update_range)):$(last(update_range))")
     )
     forecast_number > 0 || throw(ArgumentError("forecast_number must be positive, got $forecast_number"))
     return T
 end
 
-_require_full_range(update_range, T, what) = update_range == 1:T || throw(
-    ArgumentError("$what replays the complete series and requires update_range 1:$T; got $(first(update_range)):$(last(update_range))")
+_require_full_range(update_range, T, what) = T >= 1 && update_range == 1:T || throw(
+    ArgumentError("$what replays the complete series and requires update_range 1:$T, at least one slot; got $(first(update_range)):$(last(update_range))")
 )
 
 """
@@ -410,7 +410,10 @@ component is a signal absent that slot, and every filter corrects on the observe
 `forecast_number` counts fitted origins and drives the re-optimisation cadence. The replay engines
 (UKF, EnKF) require the complete `update_range`; the online PF engine keeps its cloud between calls
 and `update_range` must start at the slot after the last one it assimilated (the default), so a
-replay is `reset!(engine.filter)` followed by the full range.
+replay is `reset!(engine.filter)` followed by the full range. An online engine forecasts without
+assimilating from the empty `(T + 1):T`, when its cloud is already predicted to `T + 1` (after
+[`restore_engine_state!`](@ref), or when every new observation is withheld): the first target is
+drawn from that predicted cloud and the later ones roll on from it.
 
 `fitted_means` covers `update_range` (a nowcast at a `missing` slot). For one observation it is a
 vector, `quantiles` is `[horizon, quantile]` and `samples` (the predictive draws behind them, each

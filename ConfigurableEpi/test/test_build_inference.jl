@@ -295,6 +295,7 @@ estimate(df, name, statistic = "estimate") =
         @test spread.parameter == ["Rt"]
         @test only(spread.value) > 0.0
         @test_throws ArgumentError fit_forecast!(engine, counts3, 2; update_range = 2:3)
+        @test_throws ArgumentError fit_forecast!(engine, counts3, 2; update_range = 4:3)   # nothing to replay
         @test_throws ArgumentError fit_forecast!(engine, counts3, 0)
 
         # An off-cadence origin keeps the previous optimum.

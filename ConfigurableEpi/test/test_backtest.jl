@@ -291,6 +291,14 @@ end
         @test length(seen) == 4 * length(cloud)
         @test seen[(0, 1)] == cloud[1]
         @test seen[(3, 2)][4] == lat_vector[3, 2, 1]
+
+        # States already predicted to the first target are observed there unmoved.
+        empty!(seen)
+        forecast_ensemble(
+            deepcopy(pf), cloud, hyper; n_ahead = 2, t0 = 0.0, predicted = true,
+            observe_state = (h, j, x) -> (seen[(h, j)] = copy(x)),
+        )
+        @test length(seen) == 2 * length(cloud) && seen[(1, 1)] == cloud[1] && seen[(2, 1)] != cloud[1]
     end
 
     @testset "latent_path_rows — one row per date and latent, quantiles on the latent's scale" begin
