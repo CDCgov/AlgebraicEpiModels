@@ -101,6 +101,39 @@ end
     @test all(m -> LLPF.index(m.engine.filter) == 101, persistent.members)
 end
 
+# Restored through slot 100 and predicted to 101, the engine forecasts 101 onwards without an
+# observation: the first target from the predicted clouds, with the saved weights.
+@testset "a restored engine forecasts with nothing to assimilate" begin
+    origin(e) = fit_forecast!(e, state_ys[1:100], 1)
+    expected = origin(build_state_engine()).quantiles
+    original = build_state_engine()
+    fit_forecast!(original, state_ys[1:100], 1; emit_forecast = false)
+    saved = engine_state(original)
+
+    restored = restore_engine_state!(build_state_engine(), saved; seed = 3)
+    result = fit_forecast!(restored, state_ys[1:100], 2)
+    @test size(result.samples) == (10, 400) && all(isfinite, result.samples)
+    @test isempty(result.fitted_means) && size(result.latents.mean, 1) == 0
+    @test same_state(engine_state(restored), saved)
+    @test isapprox(result.quantiles[:, 4], expected[:, 4]; rtol = 0.1)
+    @test_throws ArgumentError fit_forecast!(restored, state_ys[1:100], 2; update_range = 100:99)
+    @test_throws ArgumentError fit_forecast!(restored, state_ys[1:100], 2; update_range = 102:101)
+    fork = reseed_split_mixture!(deepcopy(restored), 21)
+    @test all(isfinite, fit_forecast!(fork, state_ys[1:100], 2; update_range = 101:100).samples)
+
+    lw() = build_inference(
+        PF(n_particles = 200, threads = false), LiuWest(), bump_model();
+        dt = 1.0, supersample = 1, n_ahead = 10, n_draws = 400, rng = Xoshiro(7),
+    )
+    expected = origin(lw()).quantiles
+    pf = lw()
+    fit_forecast!(pf, state_ys[1:100], 1; emit_forecast = false)
+    restored = restore_engine_state!(lw(), engine_state(pf); seed = 3)
+    result = fit_forecast!(restored, state_ys[1:100], 2)
+    @test size(result.samples) == (10, 400) && LLPF.index(restored.filter) == 101
+    @test isapprox(result.quantiles[:, 4], expected[:, 4]; rtol = 0.1)
+end
+
 @testset "a dropped grid value stays dropped" begin
     e = build_state_engine()
     fit_forecast!(e, state_ys[1:60], 1; emit_forecast = false)

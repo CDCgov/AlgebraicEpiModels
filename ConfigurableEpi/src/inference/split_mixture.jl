@@ -168,7 +168,8 @@ end
 
 # Filter member `i` through `range`: correct, Liu-West update of its own statics, predict. With
 # `score`, forecast from each score origin; with `capture`, keep the corrected cloud at the last
-# slot. A non-finite likelihood, weight or forecast marks the member failed.
+# slot, or the predicted cloud when `range` is empty. A non-finite likelihood, weight or forecast
+# marks the member failed.
 function _advance_split_member!(e::SplitMixtureEngine, i::Integer, ys, range; score::Bool, capture::Bool)
     m = e.members[i]
     lw, dt = m.engine, e.core.settings.dt
@@ -206,6 +207,7 @@ function _advance_split_member!(e::SplitMixtureEngine, i::Integer, ys, range; sc
         observed && lw.update!(state(pf).xprev, weights)
         predict!(pf, _NO_INPUT, base, t)
     end
+    capture && isempty(range) && (m.origin_cloud = deepcopy(particles(pf)); m.origin_weights = copy(expweights(pf)))
     return m
 end
 
@@ -373,8 +375,8 @@ function _split_summary!(e::SplitMixtureEngine)
 end
 
 # Forecast draws from the members by weight, each from the member's captured cloud by particle
-# weight; `labels[j]` is draw `j`'s member.
-function _split_forecast(e::SplitMixtureEngine, T::Integer)
+# weight (`predicted` when that cloud is already at the first target); `labels[j]` is draw `j`'s member.
+function _split_forecast(e::SplitMixtureEngine, T::Integer; predicted::Bool = false)
     s = e.core.settings
     labels = _weighted_sample_indices(e.weights, s.n_draws, e.rng_forecast)
     samples = zeros(s.n_ahead, s.n_draws, e.n_obs)
@@ -388,7 +390,7 @@ function _split_forecast(e::SplitMixtureEngine, T::Integer)
         initial_states = m.origin_cloud[_weighted_sample_indices(m.origin_weights, length(indices), rng)]
         paths, _ = forecast_ensemble(
             forecaster, initial_states, m.engine.core.model.hyperparams;
-            n_ahead = s.n_ahead, t0 = (T - 1) * s.dt, s.dt, e.n_obs,
+            n_ahead = s.n_ahead, t0 = (T - 1) * s.dt, s.dt, e.n_obs, predicted,
         )
         all(isfinite, paths) || error("split mixture: the member at $(e.parameter) = $(m.value) produced non-finite forecast paths")
         samples[:, indices, :] = paths
@@ -416,8 +418,9 @@ function fit_forecast!(
     )
     ys = _observation_vectors(observations)
     # A fork keeps its parent's weights, unless it is itself the first call (no settled data
-    # reached the persistent engine), when it takes the reference as they are.
-    fitting = !e.fork || isempty(e.weights)
+    # reached the persistent engine), when it takes the reference as they are. With nothing to
+    # assimilate the weights stand as they are too.
+    fitting = (!e.fork && !isempty(update_range)) || isempty(e.weights)
     @info "split mixture: assimilating observations" forecast_number observations_to_assimilate = length(update_range) total_observations = T members = length(e.members) parameter = e.parameter
     fitting && _fit_reference!(e.hyper.reference, e, observations, forecast_number, update_range)
     _advance_split!(e, ys, update_range; score = !e.fork, capture = emit_forecast)
@@ -442,7 +445,7 @@ function fit_forecast!(
         m.ess = Float64[]
     end
     emit_forecast || return ForecastResult(; fitted_means, summary, latents, ess_fraction)
-    samples, labels = _split_forecast(e, T)
+    samples, labels = _split_forecast(e, T; predicted = isempty(update_range))
     return ForecastResult(;
         quantiles = forecast_quantiles(samples), fitted_means, summary, samples, latents, ess_fraction,
         forecast_members = labels,

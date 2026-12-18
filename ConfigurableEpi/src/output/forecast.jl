@@ -5,17 +5,20 @@ const DEFAULT_QS = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)
 
 """
     forecast_ensemble(filter, init_states, p; n_ahead, t0, dt = 1.0, u = Float64[], latent_range = 1:0,
-                      n_obs = 1, observe_state = Returns(nothing)) -> (samples, latent_samples)
+                      n_obs = 1, observe_state = Returns(nothing), predicted = false) -> (samples, latent_samples)
 
 Roll each state forward `n_ahead` steps with `sample_state` and draw a predictive observation with
-`sample_measurement` (no `correct!`). `samples[h, j, o]` is the non-negative predictive draw of
+`sample_measurement` (no `correct!`). With `predicted`, the states are already predicted to the
+first target at `t0 + dt`, which is drawn from them directly; the later targets roll on from there. `samples[h, j, o]` is the non-negative predictive draw of
 observation `o`; `latent_samples[h, j, l]` the requested slots (`latent_range`, any integer
 vector) in their unconstrained chart, the forecast-spread diagnostic.
-`observe_state(h, j, x)` sees draw `j`'s state at every horizon `h`, from the origin `h = 0`.
+`observe_state(h, j, x)` sees draw `j`'s state at every horizon `h`, from the origin `h = 0` (from
+`h = 1` when `predicted`).
 """
 function forecast_ensemble(
         filter, init_states::AbstractVector, p; n_ahead::Int, t0::Real, dt::Real = 1.0, u = Float64[],
         latent_range::AbstractVector{<:Integer} = 1:0, n_obs::Int = 1, observe_state = Returns(nothing),
+        predicted::Bool = false,
     )
     n_obs > 0 || throw(ArgumentError("n_obs must be positive, got $n_obs"))
     n = length(init_states)
@@ -24,9 +27,9 @@ function forecast_ensemble(
     for j in 1:n
         x = init_states[j]
         t = float(t0)
-        observe_state(0, j, x)
+        predicted || observe_state(0, j, x)
         for h in 1:n_ahead
-            x = sample_state(filter, x, u, p, t)
+            (h > 1 || !predicted) && (x = sample_state(filter, x, u, p, t))
             t += dt
             y = sample_measurement(filter, x, u, p, t)
             observe_state(h, j, x)

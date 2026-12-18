@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## Unreleased
 
+### Added
+
+- ConfigurableEpi: the online engines (PF + Liu-West and, experimentally, the split mixture) forecast with nothing to assimilate from the empty `update_range = (T + 1):T`, the default once the engine is past the origin `T` (after `restore_engine_state!`, or when every new observation is withheld).
+  The first target is drawn from the cloud already predicted to `T + 1`, a split mixture keeps its weights, and the later targets roll on from the same draws.
+  `forecast_ensemble` takes `predicted = true` for states already at the first target.
+
 ### Changed
 
 - ConfigurableEpi: requires LowLevelParticleFilters 3.41, which resamples from the filter's own `rng`.

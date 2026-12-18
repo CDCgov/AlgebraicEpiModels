@@ -226,13 +226,16 @@ function fit_forecast!(
     end
     latents = _stack_latents(latent_path, latent_path_sd, length(layout.latent_names))
     emit_forecast || return ForecastResult(; fitted_means = fitted, summary = _summary(), latents)
+    # Nothing assimilated: the cloud is already predicted to the first target.
+    predicted = isempty(update_range)
+    predicted && (final_particles = deepcopy(particles(pf)); final_weights = copy(expweights(pf)))
 
     @info "PF: generating forecast ensemble" forecast_number draws = s.n_draws horizons = s.n_ahead
     forecast_filter = deepcopy(pf)   # forecast sampling must not touch the live filter's RNG
     initial_states = final_particles[_weighted_sample_indices(final_weights, s.n_draws, forecast_filter.rng)]
     samples, latent_samples = forecast_ensemble(
         forecast_filter, initial_states, base;
-        n_ahead = s.n_ahead, t0 = (T - 1) * s.dt, dt = s.dt, latent_range = layout.latent_range, n_obs = pf.ny,
+        n_ahead = s.n_ahead, t0 = (T - 1) * s.dt, dt = s.dt, latent_range = layout.latent_range, n_obs = pf.ny, predicted,
     )
 
     summary = _summary()
