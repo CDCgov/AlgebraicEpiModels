@@ -4,7 +4,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## v0.3.4
+
+All three packages move to 0.3.4.
+AlgebraicEpiMech has no changes.
 
 ### Added
 
@@ -18,6 +21,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `PFLiuWestEngine` no longer has a `resampling_rng` field or lends a stream to the task-local RNG around each predict; the filter's `rng` drives resampling as well as the dynamics, measurement and Liu-West draws.
   A `deepcopy` of an engine built with an explicit independent `rng` is still an isolated fork.
   Seeded PF + Liu-West and split-mixture results differ from 0.3.3, and `restore_engine_state!` and `reseed_split_mixture!` draw one fewer seed.
+
+## v0.3.3
+
+All three packages move to 0.3.3.
+AlgebraicEpiMech has no changes.
 
 ### Fixed
 
